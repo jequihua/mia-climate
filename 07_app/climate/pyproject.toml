@@ -1,0 +1,40 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "mia-climate"
+version = "0.1.0"
+description = "Regional ERA5-Land acquisition, preprocessing and climate indices"
+requires-python = ">=3.10"
+
+[project.optional-dependencies]
+dev = ["pytest>=7"]
+parquet = ["pyarrow==26.0.1"]
+# Install with: .venv/Scripts/python.exe -m pip install -e .[acquisition]
+# Only required for `scripts/02_download_era5_land.py --mode execute`;
+# the offline toolchain test imports the client without opening a connection.
+acquisition = ["cdsapi>=0.7.7"]
+# Local NetCDF preprocessing helpers. Tests use these to synthesize and
+# read small fixtures; execute mode uses xarray + h5netcdf to open real
+# ERA5-Land NetCDF4 files without a GDAL install.
+preprocessing = [
+    "numpy>=1.26",
+    "xarray>=2024.1",
+    "scipy>=1.11",
+    "shapely>=2.0",
+    "h5netcdf>=1.3",
+    "h5py>=3.10",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
+
+# The repo is a script pipeline, not a published package, so setuptools
+# auto-discovery would try to package every top-level directory
+# (00_brief/, 01_data/, ...). Tell it there is no Python package or
+# module to install here; `pip install -e .[<extras>]` then only resolves
+# the optional dependency groups defined above.
+[tool.setuptools]
+py-modules = []

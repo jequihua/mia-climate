@@ -1,0 +1,7 @@
+{
+  "exclusions_sha256": "54b92f373b118d30b3d9828281434900c95a6b9b901f634f0cb0321caac60fba",
+  "id": "m007-synthetic-append",
+  "kind": "application",
+  "recipe_sha256": "cf5b32e88e3c4b0e514354f58ff846f8ea40cb2873c30c8925b752abd6c20972",
+  "reference_snapshot_sha256": "a9dae4c65bf7fdd9c800553d506e7e7a8b5c5981c17653b2a952bfe957ccdcc8"
+}

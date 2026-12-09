@@ -1,0 +1,488 @@
+{
+  "context": {
+    "exclusions_sha256": "54b92f373b118d30b3d9828281434900c95a6b9b901f634f0cb0321caac60fba",
+    "id": "m007-synthetic-append",
+    "kind": "application",
+    "recipe_sha256": "cf5b32e88e3c4b0e514354f58ff846f8ea40cb2873c30c8925b752abd6c20972",
+    "reference_snapshot_sha256": "a9dae4c65bf7fdd9c800553d506e7e7a8b5c5981c17653b2a952bfe957ccdcc8"
+  },
+  "contract_sha256": {
+    "climate_predictors_v2.md": "5e3c7b9f6ef35533c63dd62f1a5e87f8be062f25e6a4e76815810d7af8edcda7",
+    "conformance_v2.json": "87e777d2772563be8e9554062b62f4fe42660244a9664600e2e39c431d90e5ed",
+    "contract_v2.json": "f2c045789f1317c3c6173eb065919c30957b05477280d5886a19787242e4e92d",
+    "era5_math_api_v1.md": "30f28e09b5cd4f977aa6020157011979cdcf17c3142fa3646e788114e02e39b8"
+  },
+  "reference_profiles": [
+    {
+      "cadence_minutes": 60,
+      "mapping_id": "reference-main-grid",
+      "reference_series_id": "reference-main",
+      "required_timestamp_count": 5,
+      "support_end_utc": "2024-07-01T17:00:00Z",
+      "support_start_utc": "2024-01-01T00:00:00Z",
+      "timestamp_convention": "instant",
+      "timestamps": {
+        "fit": [
+          "2024-01-01T00:00:00Z",
+          "2024-01-01T01:00:00Z",
+          "2024-01-01T04:00:00Z"
+        ],
+        "support": [
+          "2024-01-01T03:00:00Z",
+          "2024-07-01T17:00:00Z"
+        ]
+      }
+    },
+    {
+      "cadence_minutes": 60,
+      "mapping_id": "reference-seasonal-grid",
+      "reference_series_id": "reference-seasonal",
+      "required_timestamp_count": 3,
+      "support_end_utc": "2024-07-01T14:00:00Z",
+      "support_start_utc": "2024-01-01T00:00:00Z",
+      "timestamp_convention": "instant",
+      "timestamps": {
+        "fit": [
+          "2024-01-01T00:00:00Z",
+          "2024-04-01T07:00:00Z",
+          "2024-07-01T14:00:00Z"
+        ],
+        "support": []
+      }
+    },
+    {
+      "cadence_minutes": 60,
+      "mapping_id": "alignment-grid-1",
+      "reference_series_id": "alignment-ref-1",
+      "required_timestamp_count": 1,
+      "support_end_utc": "2024-01-01T00:00:00Z",
+      "support_start_utc": "2024-01-01T00:00:00Z",
+      "timestamp_convention": "instant",
+      "timestamps": {
+        "fit": [],
+        "support": [
+          "2024-01-01T00:00:00Z"
+        ]
+      }
+    },
+    {
+      "cadence_minutes": 30,
+      "mapping_id": "alignment-grid-2",
+      "reference_series_id": "alignment-ref-2",
+      "required_timestamp_count": 1,
+      "support_end_utc": "2024-01-01T00:30:00Z",
+      "support_start_utc": "2024-01-01T00:30:00Z",
+      "timestamp_convention": "instant",
+      "timestamps": {
+        "fit": [],
+        "support": [
+          "2024-01-01T00:30:00Z"
+        ]
+      }
+    },
+    {
+      "cadence_minutes": 30,
+      "mapping_id": "alignment-grid-3",
+      "reference_series_id": "alignment-ref-3",
+      "required_timestamp_count": 1,
+      "support_end_utc": "2024-01-01T00:00:00Z",
+      "support_start_utc": "2024-01-01T00:00:00Z",
+      "timestamp_convention": "left_mean",
+      "timestamps": {
+        "fit": [],
+        "support": [
+          "2024-01-01T00:00:00Z"
+        ]
+      }
+    },
+    {
+      "cadence_minutes": 30,
+      "mapping_id": "alignment-grid-4",
+      "reference_series_id": "alignment-ref-4",
+      "required_timestamp_count": 1,
+      "support_end_utc": "2024-01-01T00:30:00Z",
+      "support_start_utc": "2024-01-01T00:30:00Z",
+      "timestamp_convention": "left_mean",
+      "timestamps": {
+        "fit": [],
+        "support": [
+          "2024-01-01T00:30:00Z"
+        ]
+      }
+    },
+    {
+      "cadence_minutes": 60,
+      "mapping_id": "alignment-grid-5",
+      "reference_series_id": "alignment-ref-5",
+      "required_timestamp_count": 1,
+      "support_end_utc": "2024-01-01T02:00:00Z",
+      "support_start_utc": "2024-01-01T02:00:00Z",
+      "timestamp_convention": "instant",
+      "timestamps": {
+        "fit": [],
+        "support": [
+          "2024-01-01T02:00:00Z"
+        ]
+      }
+    }
+  ],
+  "schema": "ecofill.climate_request/2",
+  "source_identities": [
+    {
+      "id": "reference_snapshot",
+      "role": "reference_snapshot",
+      "sha256": "a9dae4c65bf7fdd9c800553d506e7e7a8b5c5981c17653b2a952bfe957ccdcc8"
+    },
+    {
+      "id": "exclusions",
+      "role": "exclusions",
+      "sha256": "54b92f373b118d30b3d9828281434900c95a6b9b901f634f0cb0321caac60fba"
+    },
+    {
+      "id": "saved_application",
+      "role": "saved_application",
+      "sha256": "9309f2d14373003dda0c44fd2290a8be0fdb1be2152ffa0615b9f994cfadc105"
+    },
+    {
+      "id": "support/4462a577c7276d73a5198de058192be1b88e495f158b2ffac3ed64a6c695349e.json",
+      "path": "support/4462a577c7276d73a5198de058192be1b88e495f158b2ffac3ed64a6c695349e.json",
+      "role": "saved_support",
+      "sha256": "4462a577c7276d73a5198de058192be1b88e495f158b2ffac3ed64a6c695349e"
+    },
+    {
+      "id": "support/8de9024b5b47d886d99c675326770203189abbb132e6b81c250d313537568bc8.json",
+      "path": "support/8de9024b5b47d886d99c675326770203189abbb132e6b81c250d313537568bc8.json",
+      "role": "saved_support",
+      "sha256": "8de9024b5b47d886d99c675326770203189abbb132e6b81c250d313537568bc8"
+    }
+  ],
+  "target_profiles": [
+    {
+      "cadence_minutes": 30,
+      "calibration_id": "cal-raw",
+      "dataset": "synthetic-climate",
+      "fit_action": "reuse",
+      "mapping_id": "tower-grid",
+      "model_support_end_utc": "2024-07-01T17:00:00Z",
+      "model_support_start_utc": "2023-12-31T06:00:00Z",
+      "physical_series_id": "synthetic-tower",
+      "reference_mapping_id": "reference-main-grid",
+      "reference_series_id": "reference-main",
+      "required_timestamp_count": 7,
+      "selected_kind": "raw",
+      "selection_evidence": "synthetic selection for raw",
+      "target_series_id": "raw",
+      "timestamp_convention": "left_mean",
+      "timestamps": {
+        "boundary": [
+          "2024-01-01T02:30:00Z"
+        ],
+        "history": [
+          "2024-01-01T00:00:00Z",
+          "2024-01-01T00:30:00Z"
+        ],
+        "lag_1h": [
+          "2024-01-01T05:00:00Z"
+        ],
+        "lag_24h": [
+          "2023-12-31T06:00:00Z"
+        ],
+        "query": [
+          "2024-01-01T06:00:00Z",
+          "2024-07-01T17:00:00Z"
+        ]
+      },
+      "variable": "raw"
+    },
+    {
+      "cadence_minutes": 30,
+      "calibration_id": "cal-constant",
+      "dataset": "synthetic-climate",
+      "fit_action": "reuse",
+      "mapping_id": "tower-grid",
+      "model_support_end_utc": "2024-07-01T17:00:00Z",
+      "model_support_start_utc": "2023-12-31T06:00:00Z",
+      "physical_series_id": "synthetic-tower",
+      "reference_mapping_id": "reference-main-grid",
+      "reference_series_id": "reference-main",
+      "required_timestamp_count": 7,
+      "selected_kind": "constant",
+      "selection_evidence": "synthetic selection for constant",
+      "target_series_id": "constant",
+      "timestamp_convention": "left_mean",
+      "timestamps": {
+        "boundary": [
+          "2024-01-01T02:30:00Z"
+        ],
+        "history": [
+          "2024-01-01T00:00:00Z",
+          "2024-01-01T00:30:00Z"
+        ],
+        "lag_1h": [
+          "2024-01-01T05:00:00Z"
+        ],
+        "lag_24h": [
+          "2023-12-31T06:00:00Z"
+        ],
+        "query": [
+          "2024-01-01T06:00:00Z",
+          "2024-07-01T17:00:00Z"
+        ]
+      },
+      "variable": "constant"
+    },
+    {
+      "cadence_minutes": 30,
+      "calibration_id": "cal-missing-fit",
+      "dataset": "synthetic-climate",
+      "fit_action": "reuse",
+      "mapping_id": "tower-grid",
+      "model_support_end_utc": "2024-07-01T17:00:00Z",
+      "model_support_start_utc": "2023-12-31T06:00:00Z",
+      "physical_series_id": "synthetic-tower",
+      "reference_mapping_id": "reference-main-grid",
+      "reference_series_id": "reference-main",
+      "required_timestamp_count": 7,
+      "selected_kind": "constant",
+      "selection_evidence": "synthetic selection for missing-fit",
+      "target_series_id": "missing-fit",
+      "timestamp_convention": "left_mean",
+      "timestamps": {
+        "boundary": [
+          "2024-01-01T02:30:00Z"
+        ],
+        "history": [
+          "2024-01-01T00:00:00Z",
+          "2024-01-01T00:30:00Z"
+        ],
+        "lag_1h": [
+          "2024-01-01T05:00:00Z"
+        ],
+        "lag_24h": [
+          "2023-12-31T06:00:00Z"
+        ],
+        "query": [
+          "2024-01-01T06:00:00Z",
+          "2024-07-01T17:00:00Z"
+        ]
+      },
+      "variable": "missing-fit"
+    },
+    {
+      "cadence_minutes": 30,
+      "calibration_id": "cal-seasonal-start",
+      "dataset": "synthetic-climate",
+      "fit_action": "reuse",
+      "mapping_id": "tower-grid",
+      "model_support_end_utc": "2024-01-01T00:00:00Z",
+      "model_support_start_utc": "2024-01-01T00:00:00Z",
+      "physical_series_id": "synthetic-tower",
+      "reference_mapping_id": "reference-seasonal-grid",
+      "reference_series_id": "reference-seasonal",
+      "required_timestamp_count": 1,
+      "selected_kind": "seasonal",
+      "selection_evidence": "synthetic selection for seasonal-start",
+      "target_series_id": "seasonal-start",
+      "timestamp_convention": "instant",
+      "timestamps": {
+        "boundary": [],
+        "history": [],
+        "lag_1h": [],
+        "lag_24h": [],
+        "query": [
+          "2024-01-01T00:00:00Z"
+        ]
+      },
+      "variable": "seasonal-start"
+    },
+    {
+      "cadence_minutes": 30,
+      "calibration_id": "cal-seasonal-quarter",
+      "dataset": "synthetic-climate",
+      "fit_action": "reuse",
+      "mapping_id": "tower-grid",
+      "model_support_end_utc": "2024-04-01T07:27:18Z",
+      "model_support_start_utc": "2024-04-01T07:27:18Z",
+      "physical_series_id": "synthetic-tower",
+      "reference_mapping_id": "reference-seasonal-grid",
+      "reference_series_id": "reference-seasonal",
+      "required_timestamp_count": 1,
+      "selected_kind": "seasonal",
+      "selection_evidence": "synthetic selection for seasonal-quarter",
+      "target_series_id": "seasonal-quarter",
+      "timestamp_convention": "instant",
+      "timestamps": {
+        "boundary": [],
+        "history": [],
+        "lag_1h": [],
+        "lag_24h": [],
+        "query": [
+          "2024-04-01T07:27:18Z"
+        ]
+      },
+      "variable": "seasonal-quarter"
+    },
+    {
+      "cadence_minutes": 30,
+      "calibration_id": "cal-seasonal-half",
+      "dataset": "synthetic-climate",
+      "fit_action": "reuse",
+      "mapping_id": "tower-grid",
+      "model_support_end_utc": "2024-07-01T14:54:36Z",
+      "model_support_start_utc": "2024-07-01T14:54:36Z",
+      "physical_series_id": "synthetic-tower",
+      "reference_mapping_id": "reference-seasonal-grid",
+      "reference_series_id": "reference-seasonal",
+      "required_timestamp_count": 1,
+      "selected_kind": "seasonal",
+      "selection_evidence": "synthetic selection for seasonal-half",
+      "target_series_id": "seasonal-half",
+      "timestamp_convention": "instant",
+      "timestamps": {
+        "boundary": [],
+        "history": [],
+        "lag_1h": [],
+        "lag_24h": [],
+        "query": [
+          "2024-07-01T14:54:36Z"
+        ]
+      },
+      "variable": "seasonal-half"
+    },
+    {
+      "cadence_minutes": 60,
+      "calibration_id": "cal-alignment-1",
+      "dataset": "synthetic-alignment",
+      "fit_action": "reuse",
+      "mapping_id": "alignment-grid-1",
+      "model_support_end_utc": "2024-01-01T00:00:00Z",
+      "model_support_start_utc": "2024-01-01T00:00:00Z",
+      "physical_series_id": "synthetic-alignment",
+      "reference_mapping_id": "alignment-grid-1",
+      "reference_series_id": "alignment-ref-1",
+      "required_timestamp_count": 1,
+      "selected_kind": "raw",
+      "selection_evidence": "synthetic selection for alignment-1",
+      "target_series_id": "alignment-1",
+      "timestamp_convention": "instant",
+      "timestamps": {
+        "boundary": [],
+        "history": [],
+        "lag_1h": [],
+        "lag_24h": [],
+        "query": [
+          "2024-01-01T00:00:00Z"
+        ]
+      },
+      "variable": "alignment-1"
+    },
+    {
+      "cadence_minutes": 30,
+      "calibration_id": "cal-alignment-2",
+      "dataset": "synthetic-alignment",
+      "fit_action": "reuse",
+      "mapping_id": "alignment-grid-2",
+      "model_support_end_utc": "2024-01-01T00:30:00Z",
+      "model_support_start_utc": "2024-01-01T00:30:00Z",
+      "physical_series_id": "synthetic-alignment",
+      "reference_mapping_id": "alignment-grid-2",
+      "reference_series_id": "alignment-ref-2",
+      "required_timestamp_count": 1,
+      "selected_kind": "raw",
+      "selection_evidence": "synthetic selection for alignment-2",
+      "target_series_id": "alignment-2",
+      "timestamp_convention": "instant",
+      "timestamps": {
+        "boundary": [],
+        "history": [],
+        "lag_1h": [],
+        "lag_24h": [],
+        "query": [
+          "2024-01-01T00:30:00Z"
+        ]
+      },
+      "variable": "alignment-2"
+    },
+    {
+      "cadence_minutes": 30,
+      "calibration_id": "cal-alignment-3",
+      "dataset": "synthetic-alignment",
+      "fit_action": "reuse",
+      "mapping_id": "alignment-grid-3",
+      "model_support_end_utc": "2024-01-01T00:00:00Z",
+      "model_support_start_utc": "2024-01-01T00:00:00Z",
+      "physical_series_id": "synthetic-alignment",
+      "reference_mapping_id": "alignment-grid-3",
+      "reference_series_id": "alignment-ref-3",
+      "required_timestamp_count": 1,
+      "selected_kind": "raw",
+      "selection_evidence": "synthetic selection for alignment-3",
+      "target_series_id": "alignment-3",
+      "timestamp_convention": "left_mean",
+      "timestamps": {
+        "boundary": [],
+        "history": [],
+        "lag_1h": [],
+        "lag_24h": [],
+        "query": [
+          "2024-01-01T00:00:00Z"
+        ]
+      },
+      "variable": "alignment-3"
+    },
+    {
+      "cadence_minutes": 30,
+      "calibration_id": "cal-alignment-4",
+      "dataset": "synthetic-alignment",
+      "fit_action": "reuse",
+      "mapping_id": "alignment-grid-4",
+      "model_support_end_utc": "2024-01-01T00:30:00Z",
+      "model_support_start_utc": "2024-01-01T00:30:00Z",
+      "physical_series_id": "synthetic-alignment",
+      "reference_mapping_id": "alignment-grid-4",
+      "reference_series_id": "alignment-ref-4",
+      "required_timestamp_count": 1,
+      "selected_kind": "raw",
+      "selection_evidence": "synthetic selection for alignment-4",
+      "target_series_id": "alignment-4",
+      "timestamp_convention": "left_mean",
+      "timestamps": {
+        "boundary": [],
+        "history": [],
+        "lag_1h": [],
+        "lag_24h": [],
+        "query": [
+          "2024-01-01T00:30:00Z"
+        ]
+      },
+      "variable": "alignment-4"
+    },
+    {
+      "cadence_minutes": 60,
+      "calibration_id": "cal-alignment-5",
+      "dataset": "synthetic-alignment",
+      "fit_action": "reuse",
+      "mapping_id": "alignment-grid-5",
+      "model_support_end_utc": "2024-01-01T02:00:00Z",
+      "model_support_start_utc": "2024-01-01T02:00:00Z",
+      "physical_series_id": "synthetic-alignment",
+      "reference_mapping_id": "alignment-grid-5",
+      "reference_series_id": "alignment-ref-5",
+      "required_timestamp_count": 1,
+      "selected_kind": "raw",
+      "selection_evidence": "synthetic selection for alignment-5",
+      "target_series_id": "alignment-5",
+      "timestamp_convention": "instant",
+      "timestamps": {
+        "boundary": [],
+        "history": [],
+        "lag_1h": [],
+        "lag_24h": [],
+        "query": [
+          "2024-01-01T02:00:00Z"
+        ]
+      },
+      "variable": "alignment-5"
+    }
+  ]
+}

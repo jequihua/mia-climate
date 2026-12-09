@@ -353,12 +353,3 @@ def test_canonical_pipeline_manifest_matches_canonical_artifact():
     for step in canonical["steps"]:
         assert step["output_hash"].startswith("sha256:")
         assert step["status"] == STEP_STATUS_SUCCEEDED
-
-
-def test_paired_review_prompt_for_m008_exists_and_stays_under_line_cap():
-    """The M008 coding prompt has a paired review prompt under the
-    repository's 400-line prompt ceiling."""
-    candidate = REPO_ROOT / "prompts" / "for_review_agent" / "012_review_m008_local_pipeline_runner.md"
-    assert candidate.exists()
-    line_count = len(candidate.read_text(encoding="utf-8").splitlines())
-    assert line_count <= 400

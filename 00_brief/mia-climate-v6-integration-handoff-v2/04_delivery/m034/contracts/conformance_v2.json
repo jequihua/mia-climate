@@ -1,0 +1,125 @@
+{
+  "schema": "ecofill.climate_conformance/2",
+  "synthetic": true,
+  "numeric_absolute_tolerance_c": 1e-10,
+  "raw_hourly": [
+    {
+      "timestamp_utc": "2024-01-01T00:00:00Z",
+      "t2m_K": 283.15
+    },
+    {
+      "timestamp_utc": "2024-01-01T01:00:00Z",
+      "t2m_K": 287.15
+    },
+    {
+      "timestamp_utc": "2024-01-01T02:00:00Z",
+      "t2m_K": 291.15
+    }
+  ],
+  "alignment_cases": [
+    {
+      "timestamp_utc": "2024-01-01T00:00:00Z",
+      "cadence_minutes": 60,
+      "convention": "instant",
+      "expected_raw_c": 10.0
+    },
+    {
+      "timestamp_utc": "2024-01-01T00:30:00Z",
+      "cadence_minutes": 30,
+      "convention": "instant",
+      "expected_raw_c": 12.0
+    },
+    {
+      "timestamp_utc": "2024-01-01T00:00:00Z",
+      "cadence_minutes": 30,
+      "convention": "left_mean",
+      "expected_raw_c": 11.0
+    },
+    {
+      "timestamp_utc": "2024-01-01T00:30:00Z",
+      "cadence_minutes": 30,
+      "convention": "left_mean",
+      "expected_raw_c": 13.0
+    },
+    {
+      "timestamp_utc": "2024-01-01T02:00:00Z",
+      "cadence_minutes": 60,
+      "convention": "instant",
+      "expected_raw_c": null,
+      "reason": "outside_raw_coverage"
+    }
+  ],
+  "correction_cases": [
+    {
+      "elapsed_days": 0.0,
+      "aligned_raw_c": 20.0,
+      "kind": "raw",
+      "coef": [],
+      "expected_E_c": 20.0
+    },
+    {
+      "elapsed_days": 0.0,
+      "aligned_raw_c": 20.0,
+      "kind": "constant",
+      "coef": [
+        2.0
+      ],
+      "expected_E_c": 22.0
+    },
+    {
+      "elapsed_days": 0.0,
+      "aligned_raw_c": 20.0,
+      "kind": "seasonal",
+      "coef": [
+        1.0,
+        2.0,
+        -3.0
+      ],
+      "expected_E_c": 18.0
+    },
+    {
+      "elapsed_days": 91.310625,
+      "aligned_raw_c": 20.0,
+      "kind": "seasonal",
+      "coef": [
+        1.0,
+        2.0,
+        -3.0
+      ],
+      "expected_E_c": 23.0
+    },
+    {
+      "elapsed_days": 182.62125,
+      "aligned_raw_c": 20.0,
+      "kind": "seasonal",
+      "coef": [
+        1.0,
+        2.0,
+        -3.0
+      ],
+      "expected_E_c": 24.0
+    }
+  ],
+  "required_behavior_cases": [
+    "duplicate_key_rejected",
+    "context_mismatch_rejected",
+    "hash_drift_rejected",
+    "path_escape_rejected",
+    "row_order_independent_join",
+    "absent_predictor_preserves_target_row",
+    "different_target_calibrations_same_station",
+    "no_double_conversion_or_correction",
+    "held_out_reference_perturbation_invariance",
+    "self_T_rejected_but_permissible_fitted_E_supported",
+    "lineage_not_relabelled_as_observed",
+    "reference_fit_grid_distinct_from_target_grid",
+    "lag_history_outside_delivery_interval",
+    "boundary_downdate_equals_direct_masked_fit",
+    "boundary_hidden_label_perturbation_invariance",
+    "boundary_rank_failure_uses_declared_raw_fallback",
+    "same_helper_source_identity",
+    "lossless_utc_timestamp_units",
+    "harmless_extra_columns_ignored",
+    "raw_only_empty_reference_table"
+  ]
+}

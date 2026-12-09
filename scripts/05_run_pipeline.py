@@ -1,21 +1,4 @@
-"""Local dry-run pipeline runner for milestone 008.
-
-Orchestrates the reviewed M001-M007 script boundaries in order against
-a single config (default ``configs/rbmn_local.json``) and writes a
-deterministic ``pipeline_manifest.json`` summarizing each step's
-command argv, exit code, output path, and SHA-256 hash.
-
-Reference dry-run (PowerShell, Windows):
-
-    .\\.venv\\Scripts\\python.exe scripts\\05_run_pipeline.py `
-        --config configs/rbmn_local.json `
-        --mode dry-run `
-        --output runs/dev_region/pipeline_manifest.json
-
-This script does not call Copernicus, does not read or write NetCDF,
-and does not run any milestone's execute mode. It is local orchestration
-only: an auditable shim around the existing M00x scripts.
-"""
+"""Run the daily dry-run pipeline or prepare a local hourly temperature exchange."""
 
 from __future__ import annotations
 
@@ -31,6 +14,7 @@ from lib.pipeline_runner import (
     MODE_DRY_RUN,
     SUPPORTED_MODES,
     PipelineRunnerError,
+    _load_script_main,
     build_pipeline_manifest,
     compute_file_hash,
     derive_execution_status,
@@ -41,33 +25,25 @@ from lib.pipeline_runner import (
 
 
 def _build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(
-        description=(
-            "Run the canonical M001-M007 dry-run pipeline in order and "
-            "write a deterministic pipeline_manifest.json summarizing each "
-            "step. Dry-run only in M008; live CDS execution remains a "
-            "separate owner-authorized step."
-        )
-    )
+    parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--config",
-        default=str(REPO_ROOT / "configs" / "rbmn_local.json"),
         type=Path,
-        help="Path to the pipeline config JSON. Default: configs/rbmn_local.json.",
+        help="Pipeline config JSON. The daily default is configs/rbmn_local.json.",
     )
     parser.add_argument(
         "--mode",
         default=MODE_DRY_RUN,
-        choices=sorted(SUPPORTED_MODES),
-        help="Pipeline mode. M008 only supports dry-run.",
+        choices=sorted(SUPPORTED_MODES | {"ecofill"}),
+        help="Use dry-run for daily manifests or ecofill for an offline hourly exchange.",
     )
     parser.add_argument(
         "--output",
         type=Path,
         default=None,
         help=(
-            "Path for the pipeline manifest JSON. Defaults to "
-            "config.run.pipeline_manifest_path."
+            "Daily manifest file (defaults to config.run.pipeline_manifest_path) "
+            "or a new exchange directory for ecofill."
         ),
     )
     parser.add_argument(
@@ -82,6 +58,13 @@ def main(argv: list[str] | None = None) -> int:
     parser = _build_parser()
     args = parser.parse_args(argv)
     try:
+        if args.mode == "ecofill":
+            if args.config is None or args.output is None:
+                parser.error("--mode ecofill requires --config and --output")
+            hourly = _load_script_main("10_prepare_ecofill_predictors.py", repo_root=REPO_ROOT)
+            return hourly(["run", "--config", str(args.config), "--output", str(args.output)])
+        if args.config is None:
+            args.config = REPO_ROOT / "configs" / "rbmn_local.json"
         config = load_config(args.config)
         config_hash = compute_file_hash(args.config)
         output_path = args.output

@@ -1,0 +1,54 @@
+{
+  "numeric_absolute_tolerance_c": 1e-10,
+  "correction_cases": [
+    {
+      "elapsed_days": 0.0,
+      "aligned_raw_c": 20.0,
+      "kind": "raw",
+      "coef": [],
+      "expected_E_c": 20.0
+    },
+    {
+      "elapsed_days": 0.0,
+      "aligned_raw_c": 20.0,
+      "kind": "constant",
+      "coef": [
+        2.0
+      ],
+      "expected_E_c": 22.0
+    },
+    {
+      "elapsed_days": 0.0,
+      "aligned_raw_c": 20.0,
+      "kind": "seasonal",
+      "coef": [
+        1.0,
+        2.0,
+        -3.0
+      ],
+      "expected_E_c": 18.0
+    },
+    {
+      "elapsed_days": 91.310625,
+      "aligned_raw_c": 20.0,
+      "kind": "seasonal",
+      "coef": [
+        1.0,
+        2.0,
+        -3.0
+      ],
+      "expected_E_c": 23.0
+    },
+    {
+      "elapsed_days": 182.62125,
+      "aligned_raw_c": 20.0,
+      "kind": "seasonal",
+      "coef": [
+        1.0,
+        2.0,
+        -3.0
+      ],
+      "expected_E_c": 24.0
+    }
+  ]
+}

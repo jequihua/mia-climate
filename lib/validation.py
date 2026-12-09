@@ -1,41 +1,24 @@
-"""Local validation/regression foundation for milestone 009.
-
-Reads the M008 pipeline manifest and the downstream M001-M007
-manifests it points at, runs a stable ordered set of graph and
-side-effect checks, and writes a deterministic
-``validation_report.json``. Heavy NetCDF helpers
-(``numpy`` / ``xarray``) are imported lazily inside the product
-validators so ``import lib.validation`` stays cheap and dry-run
-validation never pulls them in.
-
-Two surfaces:
-
-- ``run_validation`` -- top-level orchestrator used by
-  ``scripts/06_validate_outputs.py``. Returns the stable ordered
-  list of ``CheckResult`` records that feed ``build_validation_report``.
-- ``validate_daily_product`` / ``validate_index_product`` -- pure
-  per-NetCDF validators tested with synthetic fixtures. The
-  canonical dry-run skips both because no products exist yet; the
-  helpers run unchanged once owner-authorized NetCDF appears under
-  ``runs/{run_id}/intermediate/`` or ``runs/{run_id}/derived/``.
-
-Live CDS, Docker, cloud, and legacy-NetCDF numeric comparison are
-out of scope for M009.
-"""
+"""Validate the dry-run pipeline graph and the products named by stage manifests."""
 
 from __future__ import annotations
 
 import hashlib
 import json
+from collections import Counter
 from dataclasses import dataclass
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from typing import Any
+
+from .index_manifest import MANIFEST_TYPE_INDEX, MANIFEST_TYPE_PREPROCESSING, MODE_EXECUTE
+from .indices_precipitation import PRECIPITATION_INDEX_SPECS_BY_ID
+from .indices_temperature import TEMPERATURE_INDEX_SPECS_BY_ID
+from .precipitation import PRECIPITATION_POLICY_LEGACY_UTC_MINUS_7
 
 MANIFEST_TYPE_VALIDATION = "era5_land_validation_report"
 PIPELINE_MANIFEST_TYPE = "era5_land_pipeline_run"
 
 MODE_DRY_RUN = "dry-run"
-SUPPORTED_MODES = frozenset({MODE_DRY_RUN})
+SUPPORTED_MODES = frozenset({MODE_DRY_RUN, MODE_EXECUTE})
 
 STATUS_PASSED = "passed"
 STATUS_WARNING = "warning"
@@ -118,8 +101,18 @@ TEMPERATURE_DAILY_UNITS = "degC"
 WIND_DAILY_UNITS_CANDIDATES = ("m/s", "m s-1", "K")  # wind preserves source units in M004
 PRECIPITATION_DAILY_UNITS = "mm/day"
 
-INDEX_TEMPERATURE_IDS = ("Tmx", "Tmn", "TXx", "TNn", "DTR", "SU", "TR")
-INDEX_PRECIPITATION_IDS = ("PRCPTOT", "RX1day", "R95p", "CDD", "CWD", "R10mm", "R20mm")
+INDEX_TEMPERATURE_IDS = tuple(TEMPERATURE_INDEX_SPECS_BY_ID)
+INDEX_PRECIPITATION_IDS = tuple(PRECIPITATION_INDEX_SPECS_BY_ID)
+INDEX_SPECS = TEMPERATURE_INDEX_SPECS_BY_ID | PRECIPITATION_INDEX_SPECS_BY_ID
+DAILY_UNITS = {
+    "tmax": TEMPERATURE_DAILY_UNITS, "tmin": TEMPERATURE_DAILY_UNITS, "tmean": TEMPERATURE_DAILY_UNITS,
+    "u10m": WIND_DAILY_UNITS_CANDIDATES, "v10m": WIND_DAILY_UNITS_CANDIDATES,
+    PRECIPITATION_DAILY_VARIABLE: PRECIPITATION_DAILY_UNITS,
+}
+PRODUCT_CHECKS = {
+    MANIFEST_TYPE_PREPROCESSING: CHECK_DAILY_PRODUCTS,
+    MANIFEST_TYPE_INDEX: CHECK_INDEX_PRODUCTS,
+}
 
 
 class ValidationError(ValueError):
@@ -133,6 +126,7 @@ class CheckResult:
     severity: str
     message: str
     artifact_path: str | None = None
+    products: tuple[CheckResult, ...] = ()
 
     def to_dict(self) -> dict[str, Any]:
         record: dict[str, Any] = {
@@ -143,6 +137,8 @@ class CheckResult:
         }
         if self.artifact_path is not None:
             record["artifact_path"] = self.artifact_path
+        if self.products:
+            record["products"] = [product.to_dict() for product in self.products]
         return record
 
 
@@ -168,7 +164,7 @@ def _read_json_object(path: Path, *, label: str) -> dict[str, Any]:
         raise ValidationError(f"{label} not found: {path}")
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
-    except json.JSONDecodeError as exc:
+    except (OSError, UnicodeError, json.JSONDecodeError) as exc:
         raise ValidationError(f"{label} is not valid JSON: {path}: {exc}") from exc
     if not isinstance(data, dict):
         raise ValidationError(f"{label} must be a JSON object: {path}")
@@ -177,6 +173,38 @@ def _read_json_object(path: Path, *, label: str) -> dict[str, Any]:
 
 def load_pipeline_manifest(path: Path) -> dict[str, Any]:
     return _read_json_object(path, label="pipeline manifest")
+
+
+def _run_member(output_root: Path, declared_root: Any, name: Any) -> Path:
+    """Resolve producer paths (often already root-prefixed) inside the caller's root."""
+    if not isinstance(name, str) or not name:
+        raise ValidationError("missing output_path")
+    root = output_root.resolve()
+    member = Path(name)
+    if not member.is_absolute() and PureWindowsPath(name).anchor:
+        raise ValidationError(f"foreign or drive-relative output_path: {name!r}")
+    if member.drive.startswith("\\\\") and member.drive.casefold() not in {
+        root.drive.casefold(), output_root.absolute().drive.casefold(),
+    }:
+        raise ValidationError(f"output_path on a different network share: {name!r}")
+    if isinstance(declared_root, str):
+        producer = Path(declared_root)
+        if member.is_relative_to(producer) and (not member.is_absolute() or producer.resolve() == root):
+            # Relative declarations are portable. An absolute prefix must identify this run.
+            member = member.relative_to(producer)
+    if member.is_absolute():
+        prefix = output_root.absolute()
+        if not member.is_relative_to(prefix):
+            prefix = root
+        if not member.is_relative_to(prefix):
+            raise ValidationError(f"output_path outside the run root: {name!r}")
+        member = member.relative_to(prefix)
+    if ".." in member.parts:
+        raise ValidationError(f"output_path outside the run root: {name!r}")
+    resolved = (root / member).resolve()
+    if not resolved.is_relative_to(root) or resolved == root:
+        raise ValidationError(f"output_path outside the run root: {name!r}")
+    return resolved
 
 
 # ---------------------------------------------------------------------------
@@ -244,46 +272,44 @@ def _check_step_order(pipeline: dict[str, Any], path: Path) -> CheckResult:
     )
 
 
-def _check_step_outputs_exist(pipeline: dict[str, Any]) -> CheckResult:
+def _read_step_outputs(
+    pipeline: dict[str, Any], output_root: Path,
+) -> tuple[CheckResult, CheckResult, list[tuple[Path, dict[str, Any]]]]:
     missing: list[str] = []
-    for step in pipeline.get("steps") or []:
-        op = step.get("output_path")
-        if not op or not Path(op).exists():
-            missing.append(op or "<no output_path>")
-    if not missing:
-        return CheckResult(
-            CHECK_PIPELINE_STEP_OUTPUTS_EXIST, STATUS_PASSED, SEVERITY_INFO,
-            "every pipeline step's declared output_path exists on disk",
-        )
-    return CheckResult(
-        CHECK_PIPELINE_STEP_OUTPUTS_EXIST, STATUS_FAILED, SEVERITY_ERROR,
-        f"missing step outputs: {missing}",
-    )
-
-
-def _check_step_output_hashes(pipeline: dict[str, Any]) -> CheckResult:
     mismatched: list[str] = []
+    downstream: list[tuple[Path, dict[str, Any]]] = []
     for step in pipeline.get("steps") or []:
-        op = step.get("output_path")
         expected = step.get("output_hash")
-        if not op or expected is None:
+        try:
+            path = _run_member(output_root, pipeline.get("output_root"), step.get("output_path"))
+            if not path.is_file():
+                raise ValidationError(f"step output missing or not a regular file: {path}")
+            if expected is not None:
+                actual = compute_file_hash(path)
+                if actual != expected:
+                    mismatched.append(f"{path}: expected {expected} got {actual}")
+        except (ValueError, OSError, RuntimeError) as exc:
+            missing.append(str(exc))
+            if expected is not None:
+                mismatched.append(str(exc))
             continue
         try:
-            actual = compute_file_hash(Path(op))
-        except FileNotFoundError:
-            mismatched.append(f"{op}: file missing")
-            continue
-        if actual != expected:
-            mismatched.append(f"{op}: expected {expected} got {actual}")
-    if not mismatched:
-        return CheckResult(
-            CHECK_PIPELINE_STEP_HASHES_MATCH, STATUS_PASSED, SEVERITY_INFO,
-            "every pipeline step's output_hash matches the file bytes",
-        )
-    return CheckResult(
-        CHECK_PIPELINE_STEP_HASHES_MATCH, STATUS_FAILED, SEVERITY_ERROR,
-        f"output_hash mismatches: {mismatched}",
+            downstream.append((path, _read_json_object(path, label="step output")))
+        except ValidationError as exc:
+            missing.append(str(exc))
+    existence = CheckResult(
+        CHECK_PIPELINE_STEP_OUTPUTS_EXIST, STATUS_FAILED if missing else STATUS_PASSED,
+        SEVERITY_ERROR if missing else SEVERITY_INFO,
+        f"missing step outputs or unreadable manifests: {missing}" if missing else
+        "every pipeline step's declared output_path exists on disk",
     )
+    hashes = CheckResult(
+        CHECK_PIPELINE_STEP_HASHES_MATCH, STATUS_FAILED if mismatched else STATUS_PASSED,
+        SEVERITY_ERROR if mismatched else SEVERITY_INFO,
+        f"output_hash mismatches: {mismatched}" if mismatched else
+        "every pipeline step's output_hash matches the file bytes",
+    )
+    return existence, hashes, downstream
 
 
 def _check_requires_network(pipeline: dict[str, Any], path: Path) -> CheckResult:
@@ -298,25 +324,6 @@ def _check_requires_network(pipeline: dict[str, Any], path: Path) -> CheckResult
         f"pipeline manifest requires_network={pipeline.get('requires_network')!r} != False",
         artifact_path=_as_posix(path),
     )
-
-
-def _load_downstream_manifests(pipeline: dict[str, Any]) -> list[tuple[Path, dict[str, Any]]]:
-    """Open each pipeline step's JSON output and return ``[(path, data), ...]``."""
-    out: list[tuple[Path, dict[str, Any]]] = []
-    for step in pipeline.get("steps") or []:
-        op = step.get("output_path")
-        if not op:
-            continue
-        p = Path(op)
-        if not p.exists() or not p.suffix == ".json":
-            continue
-        try:
-            data = json.loads(p.read_text(encoding="utf-8"))
-        except json.JSONDecodeError:
-            continue
-        if isinstance(data, dict):
-            out.append((p, data))
-    return out
 
 
 def _check_region_id_consistent(downstream: list[tuple[Path, dict[str, Any]]]) -> CheckResult:
@@ -423,6 +430,7 @@ def validate_daily_product(
     project_variable: str,
     expected_year: int | None = None,
     expected_units: str | tuple[str, ...] | None = None,
+    precipitation_policy: str | None = None,
 ) -> CheckResult:
     """Validate a single daily-product NetCDF.
 
@@ -436,9 +444,9 @@ def validate_daily_product(
     import xarray as xr
 
     check_id = f"daily/{project_variable}/{expected_year or 'any'}"
-    if not path.exists():
+    if not path.is_file():
         return CheckResult(check_id, STATUS_FAILED, SEVERITY_ERROR,
-                           f"daily product missing: {path}",
+                           f"daily product missing or not a regular file: {path}",
                            artifact_path=_as_posix(path))
     try:
         with xr.open_dataset(path) as ds:
@@ -465,10 +473,19 @@ def validate_daily_product(
                                f"units {units!r} not in expected {candidates!r}",
                                artifact_path=_as_posix(path))
     if expected_year is not None:
-        years = sorted({int(np.datetime64(t, "Y").astype(int) + 1970) for t in da["time"].values})
-        if years != [expected_year]:
+        try:
+            dates = da["time"].dt
+            in_range = dates.year == expected_year
+            if project_variable == "pr" and precipitation_policy == PRECIPITATION_POLICY_LEGACY_UTC_MINUS_7:
+                # The first UTC hours of January 1 contribute to this local day.
+                in_range |= (dates.year == expected_year - 1) & (dates.month == 12) & (dates.day == 31)
+        except AttributeError:
             return CheckResult(check_id, STATUS_FAILED, SEVERITY_ERROR,
-                               f"year coverage {years!r} != expected [{expected_year}]",
+                               "daily time coordinate does not contain dates",
+                               artifact_path=_as_posix(path))
+        if not in_range.size or not in_range.values.all():
+            return CheckResult(check_id, STATUS_FAILED, SEVERITY_ERROR,
+                               f"year coverage does not match expected year {expected_year}",
                                artifact_path=_as_posix(path))
     arr = np.asarray(da.values, dtype="float64")
     if np.isnan(arr).all():
@@ -502,12 +519,13 @@ def validate_index_product(
     import xarray as xr
 
     check_id = f"index/{index_id}"
-    if not path.exists():
+    if not path.is_file():
         return CheckResult(check_id, STATUS_FAILED, SEVERITY_ERROR,
-                           f"index product missing: {path}",
+                           f"index product missing or not a regular file: {path}",
                            artifact_path=_as_posix(path))
     try:
-        with xr.open_dataset(path) as ds:
+        # Count indices store numerical days. Keep their units and missing values.
+        with xr.open_dataset(path, decode_timedelta=False) as ds:
             ds.load()
     except Exception as exc:  # noqa: BLE001
         return CheckResult(check_id, STATUS_FAILED, SEVERITY_ERROR,
@@ -543,38 +561,66 @@ def validate_index_product(
                        artifact_path=_as_posix(path))
 
 
-def _check_daily_products(output_root: Path) -> CheckResult:
-    intermediate = output_root / "intermediate" / "daily"
-    if not intermediate.exists():
-        return CheckResult(
-            CHECK_DAILY_PRODUCTS, STATUS_SKIPPED, SEVERITY_INFO,
-            f"no daily products to validate under {_as_posix(intermediate)} (dry-run state)",
-            artifact_path=_as_posix(intermediate),
-        )
-    # When products exist, this check would iterate and aggregate.
-    # M009 implements per-file validators via validate_daily_product
-    # and leaves the aggregator for the slice that first writes real
-    # daily products.
-    return CheckResult(
-        CHECK_DAILY_PRODUCTS, STATUS_WARNING, SEVERITY_WARNING,
-        f"daily products present under {_as_posix(intermediate)} but per-file validation aggregation is deferred",
-        artifact_path=_as_posix(intermediate),
-    )
+def _validate_stage_record(
+    record: Any, stage: dict[str, Any], manifest_path: Path, output_root: Path, position: int,
+) -> CheckResult:
+    daily = stage["manifest_type"] == MANIFEST_TYPE_PREPROCESSING
+    check_id = f"{manifest_path.name}/results/{position}"
+    artifact = _as_posix(manifest_path)
+    try:
+        if not isinstance(record, dict):
+            raise ValidationError("result must be an object")
+        status = record.get("status")
+        if daily and status == "deferred" and not record.get("output_path"):
+            return CheckResult(check_id, STATUS_SKIPPED, SEVERITY_INFO,
+                               record.get("reason") or "daily product deferred", artifact)
+        if status not in (("preprocessed" if daily else "computed"), "skipped_existing"):
+            raise ValidationError(f"stage result did not produce an output (status={status!r})")
+        path = _run_member(output_root, stage.get("output_root"), record.get("output_path"))
+        artifact = _as_posix(path)
+        if daily:
+            variable, year = record.get("project_variable"), record.get("year")
+            if not isinstance(variable, str) or variable not in DAILY_UNITS or type(year) is not int:
+                raise ValidationError(f"invalid daily product declaration: variable={variable!r}, year={year!r}")
+            return validate_daily_product(path, project_variable=variable, expected_year=year,
+                                          expected_units=DAILY_UNITS[variable],
+                                          precipitation_policy=stage.get("precipitation_policy"))
+        index_id = record.get("index_id")
+        if not isinstance(index_id, str) or index_id not in INDEX_SPECS:
+            raise ValidationError(f"unknown index_id: {index_id!r}")
+        return validate_index_product(path, index_id=index_id, expected_units=INDEX_SPECS[index_id].units)
+    except (OSError, ValueError, TypeError, OverflowError, RuntimeError) as exc:
+        return CheckResult(check_id, STATUS_FAILED, SEVERITY_ERROR, str(exc), artifact)
 
 
-def _check_index_products(output_root: Path) -> CheckResult:
-    derived = output_root / "derived" / "indices"
-    if not derived.exists():
-        return CheckResult(
-            CHECK_INDEX_PRODUCTS, STATUS_SKIPPED, SEVERITY_INFO,
-            f"no index products to validate under {_as_posix(derived)} (dry-run state)",
-            artifact_path=_as_posix(derived),
-        )
-    return CheckResult(
-        CHECK_INDEX_PRODUCTS, STATUS_WARNING, SEVERITY_WARNING,
-        f"index products present under {_as_posix(derived)} but per-file validation aggregation is deferred",
-        artifact_path=_as_posix(derived),
-    )
+def _check_products(
+    downstream: list[tuple[Path, dict[str, Any]]], manifest_type: str, output_root: Path,
+) -> CheckResult:
+    check_id = PRODUCT_CHECKS[manifest_type]
+    products: list[CheckResult] = []
+    for path, stage in downstream:
+        if stage.get("manifest_type") != manifest_type or stage.get("mode") == MODE_DRY_RUN:
+            continue
+        records = stage.get("results")
+        if stage.get("mode") != MODE_EXECUTE or not isinstance(records, list) or not records:
+            products.append(CheckResult(check_id, STATUS_FAILED, SEVERITY_ERROR,
+                                        "expected execute mode and a non-empty results list", _as_posix(path)))
+            continue
+        products.extend(_validate_stage_record(row, stage, path, output_root, i) for i, row in enumerate(records))
+
+    if not products:
+        daily = manifest_type == MANIFEST_TYPE_PREPROCESSING
+        kind = "daily" if daily else "index"
+        directory = output_root / ("intermediate/daily" if daily else "derived/indices")
+        return CheckResult(check_id, STATUS_SKIPPED, SEVERITY_INFO,
+                           f"no {kind} products to validate under {_as_posix(directory)} (dry-run state)",
+                           _as_posix(directory))
+    counts = Counter(product.status for product in products)
+    priority = (STATUS_FAILED, STATUS_WARNING, STATUS_PASSED, STATUS_SKIPPED)
+    status = next(item for item in priority if counts[item])
+    severity = {STATUS_FAILED: SEVERITY_ERROR, STATUS_WARNING: SEVERITY_WARNING}.get(status, SEVERITY_INFO)
+    summary = ", ".join(f"{counts[item]} {item}" for item in priority if counts[item])
+    return CheckResult(check_id, status, severity, summary, products=tuple(products))
 
 
 # ---------------------------------------------------------------------------
@@ -589,8 +635,8 @@ def run_validation(
     mode: str = MODE_DRY_RUN,
 ) -> list[CheckResult]:
     """Run the canonical check sequence and return results in stable order."""
-    if mode not in SUPPORTED_MODES:
-        raise ValidationError(f"mode {mode!r} is not one of {sorted(SUPPORTED_MODES)}")
+    if mode != MODE_DRY_RUN:
+        raise ValidationError(f"pipeline mode {mode!r} is not one of {[MODE_DRY_RUN]}")
 
     results: list[CheckResult] = []
     if not pipeline_manifest_path.exists():
@@ -628,11 +674,10 @@ def run_validation(
     results.append(_check_execution_status(pipeline, pipeline_manifest_path))
     results.append(_check_step_count(pipeline, pipeline_manifest_path))
     results.append(_check_step_order(pipeline, pipeline_manifest_path))
-    results.append(_check_step_outputs_exist(pipeline))
-    results.append(_check_step_output_hashes(pipeline))
+    existence, hashes, downstream = _read_step_outputs(pipeline, output_root)
+    results.extend((existence, hashes))
     results.append(_check_requires_network(pipeline, pipeline_manifest_path))
 
-    downstream = _load_downstream_manifests(pipeline)
     results.append(_check_region_id_consistent(downstream))
     results.append(_check_region_hash_consistent(downstream))
     results.append(_check_downstream_dry_run_only(downstream))
@@ -642,8 +687,8 @@ def run_validation(
     results.append(_check_no_directory(output_root, "intermediate", check_id=CHECK_NO_INTERMEDIATE_DIR))
     results.append(_check_no_directory(output_root, "derived", check_id=CHECK_NO_DERIVED_DIR))
 
-    results.append(_check_daily_products(output_root))
-    results.append(_check_index_products(output_root))
+    for manifest_type in PRODUCT_CHECKS:
+        results.append(_check_products(downstream, manifest_type, output_root))
 
     return results
 
@@ -667,15 +712,12 @@ def _extract_region_provenance(
         return "", ""
     for step in pipeline.get("steps") or []:
         if step.get("step_id") == "validate_region":
-            op = step.get("output_path")
-            if op and Path(op).exists():
-                try:
-                    data = json.loads(Path(op).read_text(encoding="utf-8"))
-                except json.JSONDecodeError:
-                    return "", ""
-                rid = data.get("region_id") or ""
-                rh = data.get("geometry_hash") or data.get("region_geometry_hash") or ""
-                return rid, rh
+            try:
+                path = _run_member(output_root, pipeline.get("output_root"), step.get("output_path"))
+                data = _read_json_object(path, label="region manifest")
+            except (OSError, ValueError, RuntimeError):
+                return "", ""
+            return data.get("region_id") or "", data.get("geometry_hash") or data.get("region_geometry_hash") or ""
     return "", ""
 
 
@@ -689,21 +731,44 @@ def build_validation_report(
     results: list[CheckResult],
     created_by: str,
 ) -> dict[str, Any]:
+    region_id, region_geometry_hash = _extract_region_provenance(pipeline_manifest, output_root)
+    return _build_report(
+        {"pipeline_manifest_path": _as_posix(pipeline_manifest_path),
+         "pipeline_manifest_hash": pipeline_manifest_hash or "", "region_id": region_id,
+         "region_geometry_hash": region_geometry_hash, "run_id": (pipeline_manifest or {}).get("run_id", "")},
+        mode, output_root, results, created_by,
+    )
+
+
+def validate_stage_manifest(
+    path: Path, *, output_root: Path, mode: str = MODE_EXECUTE, created_by: str,
+) -> dict[str, Any]:
+    stage = _read_json_object(path, label="stage manifest")
+    manifest_type = stage.get("manifest_type")
+    if not isinstance(manifest_type, str) or manifest_type not in PRODUCT_CHECKS:
+        raise ValidationError("expected a preprocessing or index manifest")
+    if stage.get("mode") != mode:
+        raise ValidationError(f"stage mode {stage.get('mode')!r} does not match validation mode {mode!r}")
+    check = _check_products([(path, stage)], manifest_type, output_root)
+    return _build_report(
+        {"stage_manifest_path": _as_posix(path), "stage_manifest_hash": compute_file_hash(path),
+         "region_id": stage.get("region_id", ""), "region_geometry_hash": stage.get("region_geometry_hash", "")},
+        mode, output_root, [check], created_by,
+    )
+
+
+def _build_report(
+    source: dict[str, Any], mode: str, output_root: Path, results: list[CheckResult], created_by: str,
+) -> dict[str, Any]:
     if mode not in SUPPORTED_MODES:
         raise ValidationError(f"mode {mode!r} is not supported")
     counts = {STATUS_PASSED: 0, STATUS_WARNING: 0, STATUS_FAILED: 0, STATUS_SKIPPED: 0}
     for r in results:
         counts[r.status] = counts.get(r.status, 0) + 1
-    run_id = (pipeline_manifest or {}).get("run_id", "")
-    region_id, region_geometry_hash = _extract_region_provenance(pipeline_manifest, output_root)
     report: dict[str, Any] = {
         "manifest_type": MANIFEST_TYPE_VALIDATION,
-        "pipeline_manifest_path": _as_posix(pipeline_manifest_path),
-        "pipeline_manifest_hash": pipeline_manifest_hash or "",
-        "region_id": region_id,
-        "region_geometry_hash": region_geometry_hash,
+        **source,
         "mode": mode,
-        "run_id": run_id,
         "output_root": _as_posix(output_root),
         "check_count": len(results),
         "passed_count": counts[STATUS_PASSED],
@@ -752,6 +817,7 @@ __all__ = [
     "INDEX_TEMPERATURE_IDS",
     "MANIFEST_TYPE_VALIDATION",
     "MODE_DRY_RUN",
+    "MODE_EXECUTE",
     "PRECIPITATION_DAILY_UNITS",
     "PRECIPITATION_DAILY_VARIABLE",
     "PIPELINE_MANIFEST_TYPE",
@@ -774,5 +840,6 @@ __all__ = [
     "run_validation",
     "validate_daily_product",
     "validate_index_product",
+    "validate_stage_manifest",
     "write_validation_report",
 ]

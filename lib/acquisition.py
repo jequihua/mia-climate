@@ -14,7 +14,17 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
+import re
+import shutil
+import sqlite3
+import tempfile
+import subprocess
+import sys
+import time
 from dataclasses import dataclass
+from contextlib import closing
+from datetime import UTC, datetime, timedelta
 from pathlib import Path, PureWindowsPath
 from typing import Any, Iterable, Protocol
 
@@ -29,6 +39,7 @@ STATUS_PLANNED = "planned"
 STATUS_SKIPPED = "skipped_existing"
 STATUS_DOWNLOADED = "downloaded"
 STATUS_FAILED = "failed"
+STATUS_PARTIAL = "partial"
 
 EXECUTION_STATUS_PLANNED = "planned_only"
 EXECUTION_STATUS_PARTIAL = "partial"
@@ -79,6 +90,8 @@ class RequestResult:
     target_path: str
     status: str
     error: str | None = None
+    asset: dict[str, Any] | None = None
+    receipt_path: str | None = None
 
     def to_dict(self) -> dict[str, Any]:
         record: dict[str, Any] = {
@@ -90,6 +103,10 @@ class RequestResult:
         }
         if self.error is not None:
             record["error"] = self.error
+        if self.asset is not None:
+            record["asset"] = self.asset
+        if self.receipt_path is not None:
+            record["receipt_path"] = self.receipt_path
         return record
 
 
@@ -131,8 +148,12 @@ def load_download_manifest(path: Path) -> dict[str, Any]:
         raise AcquisitionError(
             f"download manifest 'requests' must be a non-empty list, got {type(requests).__name__}"
         )
+    seen_ids = set()
     for index, request in enumerate(requests):
         _validate_request_record(request, index=index)
+        if request["request_id"] in seen_ids:
+            raise AcquisitionError("duplicate request_id in download manifest")
+        seen_ids.add(request["request_id"])
     return data
 
 
@@ -204,22 +225,34 @@ def resolve_target_path(output_root: Path, output_path: str) -> Path:
     same manifest may later be executed on Windows.
     """
     if not isinstance(output_path, str) or not output_path:
-        raise AcquisitionError(f"output_path must be a non-empty string, got {output_path!r}")
+        raise AcquisitionError("output_path must be a non-empty string")
     candidate = Path(output_path)
     win_candidate = PureWindowsPath(output_path)
     if candidate.is_absolute() or win_candidate.is_absolute():
-        raise AcquisitionError(f"request output_path must be relative: {output_path!r}")
+        raise AcquisitionError("request output_path must be relative")
     if candidate.drive or win_candidate.drive:
         raise AcquisitionError(
-            f"request output_path must not carry a drive or UNC prefix: {output_path!r}"
+            "request output_path must not carry a drive or UNC prefix"
         )
     if any(part == ".." for part in candidate.parts) or any(
         part == ".." for part in win_candidate.parts
     ):
         raise AcquisitionError(
-            f"request output_path must not contain '..' segments: {output_path!r}"
+            "request output_path must not contain '..' segments"
         )
-    return output_root / candidate
+    if (not win_candidate.parts or win_candidate.root or
+            any(part.endswith((" ", ".")) or ":" in part or PureWindowsPath(part).is_reserved()
+                for part in win_candidate.parts)):
+        raise AcquisitionError("invalid request destination")
+    target = output_root / candidate
+    cursor = output_root
+    for part in candidate.parts:
+        cursor /= part
+        if cursor.is_symlink() or cursor.is_junction():
+            raise AcquisitionError("linked request destination")
+    if not target.resolve().is_relative_to(output_root.resolve()):
+        raise AcquisitionError("destination escapes output root")
+    return target
 
 
 def plan_results(
@@ -243,17 +276,299 @@ def plan_results(
     return results
 
 
+def is_hourly_temperature(request: dict, region: dict | None) -> bool:
+    variables = request["payload"].get("variable")
+    return (request.get("request_kind") == "hourly_temperature"
+            or (request["dataset"] == "reanalysis-era5-land" and
+                (variables == "2m_temperature" or isinstance(variables, list) and "2m_temperature" in variables))
+            or (region or {}).get("profile") == "ecofill-t2m")
+
+
+def _stored_path(root: Path, group: str, filename: str) -> Path:
+    path = resolve_target_path(root, f".hourly-assets/{group}/{filename}")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    return path
+
+
+def _store_once(source: Path, destination: Path, digest: str) -> None:
+    """Atomically publish a complete file without replacing an earlier version."""
+    try:
+        os.link(source, destination)
+    except FileExistsError:
+        if compute_manifest_hash(destination) != digest:
+            raise AcquisitionError("stored bytes differ from their recorded digest") from None
+
+
+def _json_bytes(value: Any) -> bytes:
+    return (json.dumps(value, sort_keys=True, separators=(",", ":"), allow_nan=False) + "\n").encode()
+
+
+def _receipt(root: Path, scratch: Path, record: dict) -> Path:
+    data = _json_bytes(record)
+    digest = hashlib.sha256(data).hexdigest()
+    with tempfile.NamedTemporaryFile(dir=scratch, delete=False) as stream:
+        stream.write(data)
+        staged = Path(stream.name)
+    receipt = _stored_path(root, "receipts", f"{digest}.json")
+    _store_once(staged, receipt, "sha256:" + digest)
+    return receipt
+
+
+def _validated_asset(path: Path, request: dict) -> dict:
+    from .hourly_assets import inspect_hourly_asset
+
+    asset = inspect_hourly_asset(path, request)
+    return dict(asset, sha256=compute_manifest_hash(path), size_bytes=path.stat().st_size)
+
+
+def _asset_index(root: Path) -> sqlite3.Connection:
+    path = _stored_path(root, "index", "hourly.sqlite3")
+    # SQLite may open its journal and shared-memory siblings itself.
+    for suffix in ("", "-journal", "-wal", "-shm"):
+        member = resolve_target_path(root, path.relative_to(root).as_posix() + suffix)
+        if member.exists() and member.stat().st_nlink != 1:
+            raise AcquisitionError("linked hourly index file")
+    db = sqlite3.connect(path)
+    try:
+        db.execute("""CREATE TABLE IF NOT EXISTS publications (
+            destination TEXT PRIMARY KEY, owner TEXT NOT NULL, receipt TEXT NOT NULL,
+            previous_sha TEXT)""")
+        db.execute("""CREATE TABLE IF NOT EXISTS hours (
+            region TEXT, owner TEXT, first_utc TEXT, last_utc TEXT,
+            PRIMARY KEY (region, first_utc, last_utc, owner))""")
+    except BaseException:
+        db.close()
+        raise
+    return db
+
+
+def _read_receipt(root: Path, receipt_id: str) -> tuple[Path, Path, dict]:
+    if not re.fullmatch("[0-9a-f]{64}", receipt_id):
+        raise AcquisitionError("invalid hourly receipt reference")
+    receipt = _stored_path(root, "receipts", receipt_id + ".json")
+    if compute_manifest_hash(receipt) != "sha256:" + receipt_id:
+        raise AcquisitionError("hourly receipt digest mismatch")
+    prior = json.loads(receipt.read_bytes())
+    if prior["status"] != STATUS_DOWNLOADED:
+        raise AcquisitionError("incomplete hourly publication")
+    asset = prior["asset"]
+    if not re.fullmatch("sha256:[0-9a-f]{64}", asset["sha256"]):
+        raise AcquisitionError("invalid raw digest")
+    raw = _stored_path(root, "objects", asset["sha256"][7:] + ".nc")
+    return raw, receipt, prior
+
+
+def _publish_planned_copy(raw: Path, target: Path, scratch: Path, digest: str) -> None:
+    target.parent.mkdir(parents=True, exist_ok=True)
+    copy = scratch / "planned.nc"
+    shutil.copyfile(raw, copy)
+    if compute_manifest_hash(copy) != digest:
+        raise AcquisitionError("archived object digest mismatch")
+    os.replace(copy, target)
+
+
+def _current_publication(db: sqlite3.Connection, root: Path, target: Path, identity: str,
+                         request: dict, scratch: Path) -> tuple[Path, Path, dict] | None:
+    """Check both copies and finish an interrupted publication under the index lock."""
+    destination = target.relative_to(root).as_posix()
+    row = db.execute("SELECT owner, receipt, previous_sha FROM publications WHERE destination = ?",
+                     (destination,)).fetchone()
+    if row is None:
+        if target.exists():
+            raise AcquisitionError("existing hourly file has no matching receipt")
+        return None
+    owner, receipt_id, previous_sha = row
+    if owner != identity:
+        raise AcquisitionError("existing request identity mismatch")
+    raw, receipt, record = _read_receipt(root, receipt_id)
+    if record["request_identity"] != identity:
+        raise AcquisitionError("existing request identity mismatch")
+    asset = record["asset"]
+    if asset != _validated_asset(raw, request) or asset["coverage"] != "complete":
+        raise AcquisitionError("existing hourly coverage or digest mismatch")
+    for reused in record.get("reused_hours", []):
+        source, _, parent = _read_receipt(root, reused["receipt"])
+        if parent["asset"]["sha256"] != reused["sha256"] or compute_manifest_hash(source) != reused["sha256"]:
+            raise AcquisitionError("lag asset digest mismatch")
+    planned_sha = compute_manifest_hash(target) if target.exists() else None
+    if planned_sha != asset["sha256"]:
+        if planned_sha is not None and planned_sha != previous_sha:
+            raise AcquisitionError("planned hourly file differs from its receipt")
+        _publish_planned_copy(raw, target, scratch, asset["sha256"])
+    if previous_sha is not None:
+        db.execute("UPDATE publications SET previous_sha = NULL WHERE destination = ?", (destination,))
+    return raw, receipt, asset
+
+
+def _shift_hour(stamp: str, hours: int) -> str:
+    return (datetime.fromisoformat(stamp) + timedelta(hours=hours)).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _claim_hours(db: sqlite3.Connection, root: Path, scope: str, identity: str, ranges: list,
+                 region: dict, staged: Path) -> list[dict]:
+    """Keep earlier claims, verifying foreign hours only within the prediction lag window."""
+    from .hourly_assets import verify_lag_samples
+
+    lag_start = lag_end = ""
+    if region.get("profile") == "ecofill-t2m" and region.get("lag_hours") == 24:
+        midnight = datetime.strptime(region["query_window"]["start_date"], "%Y-%m-%d")
+        query_start = midnight.strftime("%Y-%m-%dT%H:%M:%SZ")
+        lag_start, lag_end = _shift_hour(query_start, -24), _shift_hour(query_start, -1)
+
+    reused = []
+    for first, last in ranges:
+        existing = db.execute(
+            """SELECT owner, first_utc, last_utc FROM hours WHERE region = ?
+               AND first_utc <= ? AND last_utc >= ? ORDER BY first_utc, last_utc""",
+            (scope, last, first),
+        ).fetchall()
+        cursor = first
+        for owner, owned_first, owned_last in existing:
+            begin, end = max(cursor, owned_first), min(last, owned_last)
+            if begin > end:
+                continue  # Older indexes may have nested ranges from a partial transfer and retry.
+            if cursor < begin:
+                db.execute("INSERT INTO hours VALUES (?, ?, ?, ?)",
+                           (scope, identity, cursor, _shift_hour(begin, -1)))
+            if owner != identity:
+                if not lag_start <= begin <= end <= lag_end:
+                    raise AcquisitionError("duplicate or conflicting UTC hours across chunks")
+                row = db.execute("SELECT receipt FROM publications WHERE owner = ?", (owner,)).fetchone()
+                if row is None:
+                    raise AcquisitionError("lag hours have no complete owning publication")
+                raw, receipt, record = _read_receipt(root, row[0])
+                digest = record["asset"]["sha256"]
+                if record["request_identity"] != owner or compute_manifest_hash(raw) != digest:
+                    raise AcquisitionError("lag asset digest mismatch")
+                verify_lag_samples(staged, raw, region["bbox_north_west_south_east"], begin, end)
+                reused.append(dict(first_utc=begin, last_utc=end, sha256=digest,
+                                   receipt=receipt.stem))
+            cursor = _shift_hour(end, 1)
+        if cursor <= last:
+            db.execute("INSERT INTO hours VALUES (?, ?, ?, ?)", (scope, identity, cursor, last))
+    return reused
+
+
+def _qualify_hourly(request: dict, region: dict, client: RetrieveClient, root: Path, target: Path,
+                    refresh: bool, scratch: Path, attempt: dict) -> tuple[Path, Path, dict, str]:
+    payload = request["payload"]
+    if (not region.get("region_id") or not region.get("region_geometry_hash")
+            or region.get("bbox_north_west_south_east") != payload.get("area")
+            or request["dataset"] != "reanalysis-era5-land"
+            or payload.get("variable") != ["2m_temperature"]):
+        raise AcquisitionError("temperature request and region metadata disagree")
+    scope = hashlib.sha256(_json_bytes([
+        region["region_id"], region["region_geometry_hash"],
+    ])).hexdigest()
+    destination = target.relative_to(root).as_posix()
+    identity = hashlib.sha256(_json_bytes([
+        scope, request["request_id"], request["dataset"], payload, destination,
+    ])).hexdigest()
+    attempt["request_identity"] = identity
+
+    with closing(_asset_index(root)) as db:
+        with db:
+            db.execute("BEGIN IMMEDIATE")
+            prior = _current_publication(db, root, target, identity, request, scratch)
+        if prior and not refresh:
+            return *prior, STATUS_SKIPPED
+
+        staged = scratch / "download.nc"
+        try:
+            client.retrieve(request["dataset"], dict(payload), str(staged))
+        except TimeoutError:
+            raise AcquisitionError("retrieval deadline reached") from None
+        except Exception:
+            raise AcquisitionError("retrieval failed") from None
+        if staged.is_symlink() or not staged.is_file() or staged.stat().st_nlink != 1:
+            raise AcquisitionError("retrieval did not produce a regular file")
+        asset = _validated_asset(staged, request)
+        digest = asset["sha256"]
+        raw = _stored_path(root, "objects", digest[7:] + ".nc")
+        status = STATUS_DOWNLOADED if asset["coverage"] == "complete" else STATUS_PARTIAL
+        with db:
+            db.execute("BEGIN IMMEDIATE")
+            # A different publisher may have finished during the transfer.
+            current = db.execute("SELECT receipt FROM publications WHERE destination = ?",
+                                 (destination,)).fetchone()
+            expected = (prior[1].stem,) if prior else None
+            if current != expected:
+                raise AcquisitionError("hourly publication changed during retrieval; retry")
+            reused = _claim_hours(db, root, scope, identity, asset["hour_ranges"], region, staged)
+            _store_once(staged, raw, digest)
+            record = dict(attempt, status=status, asset=asset, raw_path=raw.relative_to(root).as_posix())
+            if reused:
+                record["reused_hours"] = reused
+            receipt = _receipt(root, scratch, record)
+            if status == STATUS_DOWNLOADED:
+                previous_sha = prior[2]["sha256"] if prior else None
+                db.execute("INSERT OR REPLACE INTO publications VALUES (?, ?, ?, ?)",
+                           (destination, identity, receipt.stem, previous_sha))
+        # The committed receipt is enough to reconstruct the planned copy after
+        # cancellation. Never expose a mutable hard link to the archived bytes.
+        if status == STATUS_DOWNLOADED:
+            with db:
+                db.execute("BEGIN IMMEDIATE")
+                _current_publication(db, root, target, identity, request, scratch)
+    return raw, receipt, asset, status
+
+
+def _retrieve_hourly(request: dict, region: dict, client: RetrieveClient, root: Path,
+                     target: Path, refresh: bool) -> RequestResult:
+    try:
+        from .hourly_assets import HourlyAssetError
+    except (ImportError, OSError):
+        raise AcquisitionError("hourly temperature acquisition requires the preprocessing extra") from None
+
+    result = dict(request_id=request["request_id"], dataset=request["dataset"],
+                  output_path=request["output_path"], target_path=request["output_path"])
+    staged_root = resolve_target_path(root, ".hourly-assets/staging")
+    staged_root.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=staged_root) as directory:
+        scratch = Path(directory)
+        attempt = {"started_utc": datetime.now(UTC).isoformat()}
+        try:
+            raw, receipt, asset, status = _qualify_hourly(
+                request, region, client, root, target, refresh, scratch, attempt,
+            )
+            result["target_path"] = raw.relative_to(root).as_posix()
+            return RequestResult(**result, status=status, asset=asset,
+                                 receipt_path=receipt.relative_to(root).as_posix())
+        except (KeyboardInterrupt, ValueError, OSError, TypeError, KeyError, sqlite3.Error) as exc:
+            if isinstance(exc, KeyboardInterrupt):
+                reason = "acquisition interrupted"
+            elif isinstance(exc, (AcquisitionError, HourlyAssetError)):
+                reason = str(exc)
+            else:
+                reason = "hourly asset or receipt unavailable"
+            failure = dict(attempt, status=STATUS_FAILED, error=reason)
+            staged = scratch / "download.nc"
+            if staged.is_file() and not staged.is_symlink():
+                failure.update(size_bytes=staged.stat().st_size, sha256=compute_manifest_hash(staged))
+            receipt = _receipt(root, scratch, failure)
+            if isinstance(exc, KeyboardInterrupt):
+                raise
+            return RequestResult(**result, status=STATUS_FAILED, error=reason,
+                                 receipt_path=receipt.relative_to(root).as_posix())
+
+
 def execute_results(
     requests: list[dict[str, Any]],
     *,
     client: RetrieveClient,
     output_root: Path,
     overwrite: bool = False,
+    region: dict | None = None,
 ) -> list[RequestResult]:
     """Call ``client.retrieve`` for each request, recording the outcome."""
     results: list[RequestResult] = []
     for request in requests:
         target = resolve_target_path(output_root, request["output_path"])
+        if PureWindowsPath(request["output_path"]).parts[0].lower() == ".hourly-assets":
+            raise AcquisitionError("request destination is reserved for hourly assets")
+        if is_hourly_temperature(request, region):
+            results.append(_retrieve_hourly(request, region or {}, client, output_root, target, overwrite))
+            continue
         target_posix = _as_posix(target)
         if target.exists() and not overwrite:
             results.append(
@@ -268,8 +583,10 @@ def execute_results(
             continue
         target.parent.mkdir(parents=True, exist_ok=True)
         try:
+            if target.exists() and target.stat().st_nlink > 1:
+                raise AcquisitionError("refusing to overwrite a linked file")
             client.retrieve(request["dataset"], dict(request["payload"]), str(target))
-        except Exception as exc:  # surface upstream library failures as a record
+        except Exception:
             results.append(
                 RequestResult(
                     request_id=request["request_id"],
@@ -277,7 +594,7 @@ def execute_results(
                     output_path=request["output_path"],
                     target_path=target_posix,
                     status=STATUS_FAILED,
-                    error=f"{type(exc).__name__}: {exc}",
+                    error="retrieval failed",
                 )
             )
             continue
@@ -313,10 +630,9 @@ def derive_execution_status(mode: str, results: list[RequestResult]) -> str:
     statuses = {r.status for r in results}
     has_failure = STATUS_FAILED in statuses
     has_success = STATUS_DOWNLOADED in statuses
-    has_skipped = STATUS_SKIPPED in statuses
     if statuses == {STATUS_FAILED}:
         return EXECUTION_STATUS_FAILED
-    if has_failure:
+    if has_failure or STATUS_PARTIAL in statuses:
         return EXECUTION_STATUS_PARTIAL
     if statuses == {STATUS_SKIPPED}:
         return EXECUTION_STATUS_COMPLETE_EXISTING
@@ -359,6 +675,7 @@ def build_acquisition_manifest(
         "skipped_count": counts[STATUS_SKIPPED],
         "downloaded_count": counts[STATUS_DOWNLOADED],
         "failed_count": counts[STATUS_FAILED],
+        "partial_count": counts.get(STATUS_PARTIAL, 0),
         "results": [r.to_dict() for r in results],
         "created_by": created_by,
         "requires_network": mode == MODE_EXECUTE,
@@ -371,24 +688,41 @@ def write_acquisition_manifest(output_path: Path, manifest: dict[str, Any]) -> N
     """Write the acquisition manifest as deterministic JSON with a trailing newline."""
     output_path.parent.mkdir(parents=True, exist_ok=True)
     text = json.dumps(manifest, indent=2, sort_keys=True, ensure_ascii=False)
-    output_path.write_text(text + "\n", encoding="utf-8")
+    with tempfile.TemporaryDirectory(dir=output_path.parent) as directory:
+        staged = Path(directory) / "manifest.json"
+        staged.write_text(text + "\n", encoding="utf-8")
+        os.replace(staged, output_path)
 
 
-def load_cdsapi_client() -> RetrieveClient:
-    """Import ``cdsapi`` lazily and return a default ``cdsapi.Client``.
+@dataclass(frozen=True)
+class _BoundedCDSRetrieval:
+    deadline: float
 
-    Credentials come from the normal CDS discovery chain (``~/.cdsapirc`` or
-    the ``CDSAPI_URL`` / ``CDSAPI_KEY`` environment variables). This module
-    does not read or write secrets in repo files.
-    """
-    try:
-        import cdsapi  # type: ignore[import-not-found]
-    except ImportError as exc:
-        raise AcquisitionError(
-            "cdsapi is required for --mode execute but is not installed. "
-            "Install with: .venv/Scripts/python.exe -m pip install cdsapi"
-        ) from exc
-    return cdsapi.Client()
+    def retrieve(self, dataset: str, payload: dict[str, Any], target: str) -> None:
+        # cdsapi handles service backoff, polling and download retries itself.
+        # A separate process bounds the entire call, including an unresponsive read.
+        remaining = self.deadline - time.monotonic()
+        if remaining <= 0:
+            raise TimeoutError("CDS run deadline reached")
+        try:
+            subprocess.run(
+                [sys.executable, "-I", "-B", "-c",
+                 "import json, sys, cdsapi; cdsapi.Client().retrieve(*json.load(sys.stdin))"],
+                input=json.dumps([dataset, payload, target]).encode("ascii"),
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                timeout=remaining, check=True,
+            )
+        except subprocess.TimeoutExpired:
+            raise TimeoutError("CDS run deadline reached") from None
+        except (OSError, subprocess.CalledProcessError):
+            raise AcquisitionError("CDS retrieval failed") from None
+
+
+def load_cdsapi_client(*, deadline_seconds: int = 900) -> RetrieveClient:
+    """Give all serial retrievals a shared wall-clock budget."""
+    if not isinstance(deadline_seconds, int) or deadline_seconds <= 0:
+        raise AcquisitionError("CDS run deadline must be a positive number of seconds")
+    return _BoundedCDSRetrieval(time.monotonic() + deadline_seconds)
 
 
 def _as_posix(path: Path) -> str:

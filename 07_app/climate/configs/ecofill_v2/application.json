@@ -1,0 +1,123 @@
+{
+  "schema": "ecofill.climate_request/2",
+  "contract_sha256": {
+    "climate_predictors_v2.md": "5e3c7b9f6ef35533c63dd62f1a5e87f8be062f25e6a4e76815810d7af8edcda7",
+    "contract_v2.json": "f2c045789f1317c3c6173eb065919c30957b05477280d5886a19787242e4e92d",
+    "conformance_v2.json": "87e777d2772563be8e9554062b62f4fe42660244a9664600e2e39c431d90e5ed",
+    "era5_math_api_v1.md": "30f28e09b5cd4f977aa6020157011979cdcf17c3142fa3646e788114e02e39b8"
+  },
+  "context": {
+    "id": "synthetic-application",
+    "kind": "application",
+    "recipe_sha256": "6f7ff864b3def0f4174b7981dc56340483e70916c998c9fde55bd39236526474",
+    "reference_snapshot_sha256": "e31ddb2ef26d8c331f2625866815c17eb25fe89d319f6648137c88cc959236d1",
+    "exclusions_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+  },
+  "source_identities": [
+    {
+      "id": "reference-sample",
+      "role": "reference_snapshot",
+      "sha256": "e31ddb2ef26d8c331f2625866815c17eb25fe89d319f6648137c88cc959236d1"
+    },
+    {
+      "id": "no-exclusions",
+      "role": "exclusions",
+      "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+    }
+  ],
+  "target_profiles": [
+    {
+      "target_series_id": "target-air",
+      "dataset": "synthetic-field",
+      "physical_series_id": "synthetic-tower",
+      "variable": "air_temperature",
+      "reference_series_id": "reference-air",
+      "reference_mapping_id": "reference-grid",
+      "cadence_minutes": 30,
+      "timestamp_convention": "left_mean",
+      "mapping_id": "tower-grid",
+      "calibration_id": "cal-air",
+      "selected_kind": "constant",
+      "fit_action": "refit",
+      "model_support_start_utc": "2024-01-01T00:00:00Z",
+      "model_support_end_utc": "2024-02-03T00:30:00Z",
+      "required_timestamp_count": 5,
+      "timestamps": {
+        "history": [
+          "2024-01-01T00:00:00Z",
+          "2024-02-02T00:30:00Z"
+        ],
+        "query": [
+          "2024-02-03T00:30:00Z"
+        ],
+        "lag_1h": [
+          "2024-02-02T23:30:00Z"
+        ],
+        "lag_24h": [
+          "2024-02-02T00:30:00Z"
+        ],
+        "boundary": [
+          "2024-02-02T23:00:00Z",
+          "2024-02-02T23:30:00Z"
+        ]
+      }
+    },
+    {
+      "target_series_id": "target-soil",
+      "dataset": "synthetic-field",
+      "physical_series_id": "synthetic-tower",
+      "variable": "soil_temperature",
+      "reference_series_id": "reference-air",
+      "reference_mapping_id": "reference-grid",
+      "cadence_minutes": 30,
+      "timestamp_convention": "left_mean",
+      "mapping_id": "tower-grid",
+      "calibration_id": "cal-soil",
+      "selected_kind": "seasonal",
+      "fit_action": "reuse",
+      "model_support_start_utc": "2024-01-01T00:00:00Z",
+      "model_support_end_utc": "2024-02-03T00:30:00Z",
+      "required_timestamp_count": 5,
+      "timestamps": {
+        "history": [
+          "2024-01-01T00:00:00Z",
+          "2024-02-02T00:30:00Z"
+        ],
+        "query": [
+          "2024-02-03T00:30:00Z"
+        ],
+        "lag_1h": [
+          "2024-02-02T23:30:00Z"
+        ],
+        "lag_24h": [
+          "2024-02-02T00:30:00Z"
+        ],
+        "boundary": [
+          "2024-02-02T23:00:00Z",
+          "2024-02-02T23:30:00Z"
+        ]
+      }
+    }
+  ],
+  "reference_profiles": [
+    {
+      "reference_series_id": "reference-air",
+      "mapping_id": "reference-grid",
+      "cadence_minutes": 60,
+      "timestamp_convention": "instant",
+      "support_start_utc": "2024-01-01T00:00:00Z",
+      "support_end_utc": "2024-02-02T23:00:00Z",
+      "required_timestamp_count": 3,
+      "timestamps": {
+        "fit": [
+          "2024-01-01T00:00:00Z",
+          "2024-01-01T01:00:00Z"
+        ],
+        "support": [
+          "2024-01-01T01:00:00Z",
+          "2024-02-02T23:00:00Z"
+        ]
+      }
+    }
+  ]
+}

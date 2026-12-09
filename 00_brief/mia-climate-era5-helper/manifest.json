@@ -1,0 +1,13 @@
+{
+  "api": "era5_math_api_v1.md",
+  "engine": "ecofill.era5_math/1",
+  "sha256": {
+    "README.md": "2f86e247debe7f24a503455dbf7ce50458219616f5ce1b30199abfbe4e0849f8",
+    "ecofill_era5_math.py": "651699a75f63aafe4a5781cb076fe5c1398c27569191da08d296c6639ac84059",
+    "era5_math_api_v1.md": "30f28e09b5cd4f977aa6020157011979cdcf17c3142fa3646e788114e02e39b8",
+    "fixtures/era5_correction.json": "b49e0eee3fbb617f1a60b9a180cfd123c224459ec398429da9af3097964cb3b6",
+    "test_era5_math.py": "c904ec1e74c79cb55e0d0092978198aab6410648a957e450936e82cb3d2fc9ab",
+    "test_receipt.json": "02bf4f94ad214bbe86e183b57360ffceee3f86f1463226fdb684e07027338961"
+  },
+  "source_sha256": "651699a75f63aafe4a5781cb076fe5c1398c27569191da08d296c6639ac84059"
+}

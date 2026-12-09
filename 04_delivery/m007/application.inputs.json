@@ -1,0 +1,83 @@
+{
+  "exclusions": "inputs/exclusions.json",
+  "observations": "inputs/observations.json",
+  "regions": {
+    "alignment-vectors": {
+      "assets": [
+        {
+          "path": "inputs/alignment.nc",
+          "sha256": "b0caab60b4aad585b5305bafb693ab459486979ceca03dfe080dd5e5978cedb4"
+        }
+      ],
+      "stations": {
+        "alignment-grid-1": {
+          "coordinate_source": "alignment-coordinates",
+          "latitude": 20.0,
+          "longitude": -70.1,
+          "physical_series_id": "synthetic-alignment",
+          "reference_series_id": "alignment-ref-1"
+        },
+        "alignment-grid-2": {
+          "coordinate_source": "alignment-coordinates",
+          "latitude": 20.0,
+          "longitude": -70.1,
+          "physical_series_id": "synthetic-alignment",
+          "reference_series_id": "alignment-ref-2"
+        },
+        "alignment-grid-3": {
+          "coordinate_source": "alignment-coordinates",
+          "latitude": 20.0,
+          "longitude": -70.1,
+          "physical_series_id": "synthetic-alignment",
+          "reference_series_id": "alignment-ref-3"
+        },
+        "alignment-grid-4": {
+          "coordinate_source": "alignment-coordinates",
+          "latitude": 20.0,
+          "longitude": -70.1,
+          "physical_series_id": "synthetic-alignment",
+          "reference_series_id": "alignment-ref-4"
+        },
+        "alignment-grid-5": {
+          "coordinate_source": "alignment-coordinates",
+          "latitude": 20.0,
+          "longitude": -70.1,
+          "physical_series_id": "synthetic-alignment",
+          "reference_series_id": "alignment-ref-5"
+        }
+      }
+    },
+    "synthetic": {
+      "assets": [
+        {
+          "path": "inputs/base.nc",
+          "sha256": "b6bbf4cef0621231273c9afa34950c3b689d9a8abdcde2894e305e07af0131be"
+        }
+      ],
+      "stations": {
+        "reference-main-grid": {
+          "coordinate_source": "synthetic-coordinates",
+          "latitude": 10.0,
+          "longitude": -70.0,
+          "physical_series_id": "sensor-main",
+          "reference_series_id": "reference-main"
+        },
+        "reference-seasonal-grid": {
+          "coordinate_source": "synthetic-coordinates",
+          "latitude": 10.1,
+          "longitude": -70.1,
+          "physical_series_id": "sensor-seasonal",
+          "reference_series_id": "reference-seasonal"
+        },
+        "tower-grid": {
+          "coordinate_source": "synthetic-coordinates",
+          "latitude": 10.1,
+          "longitude": -70.1,
+          "physical_series_id": "synthetic-tower",
+          "reference_series_id": null
+        }
+      }
+    }
+  },
+  "saved_application": "inputs/seasonal_calibration.json"
+}

@@ -1,0 +1,7 @@
+{
+  "exclusions_sha256": "54b92f373b118d30b3d9828281434900c95a6b9b901f634f0cb0321caac60fba",
+  "id": "m007-synthetic-application",
+  "kind": "application",
+  "recipe_sha256": "c11f9b8a9d4c6b05512c47b939114a714b6316f56b3b558bb46f33537b78a43b",
+  "reference_snapshot_sha256": "a9dae4c65bf7fdd9c800553d506e7e7a8b5c5981c17653b2a952bfe957ccdcc8"
+}

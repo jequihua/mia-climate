@@ -1,0 +1,20 @@
+{
+  "created_by": "scripts/09_compute_ndvi_era5_correlation.py",
+  "era5_variable_list": [
+    "tmax"
+  ],
+  "execution_status": "completed",
+  "input_hash": "sha256:c352f22a400c559a9389082579fab9b7bfdda593e0f55c18f59c05bda67e91e6",
+  "input_path": "tests/fixtures/ndvi_era5_monthly_points.csv",
+  "manifest_type": "ndvi_era5_cross_correlation",
+  "max_lag_months": 6,
+  "min_lag_months": -6,
+  "ok_count": 2,
+  "output_summary_hash": "sha256:168af7135adba9e91b8f6f09236eb2039b8f5658555799c5d57d76ea3f2e15c5",
+  "output_summary_path": "runs/dev_region/ndvi_era5_correlation_summary.csv",
+  "point_count": 3,
+  "requires_network": false,
+  "result_count": 3,
+  "skipped_count": 1,
+  "total_input_rows": 108
+}

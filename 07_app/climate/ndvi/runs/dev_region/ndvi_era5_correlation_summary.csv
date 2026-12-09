@@ -1,0 +1,4 @@
+point_id,lat,lon,era5_variable,best_lag_months,best_correlation,abs_correlation,n_months,n_overlap,status,reason
+pt_insufficient,22.03461,-105.4339,tmax,,,,36,3,skipped,insufficient_overlap
+pt_lag2_pos,22.09664,-105.37615,tmax,2,1.0,1.0,36,34,ok,
+pt_neg_corr,22.08635,-105.37711,tmax,0,-1.0,1.0,36,36,ok,

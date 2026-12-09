@@ -1,0 +1,419 @@
+{
+  "context_kind": "application",
+  "correction_engine": {
+    "id": "ecofill.era5_math/1",
+    "source_sha256": "651699a75f63aafe4a5781cb076fe5c1398c27569191da08d296c6639ac84059"
+  },
+  "records": [
+    {
+      "calibration_id": "cal-raw",
+      "coef": [],
+      "effective_kind": "raw",
+      "epoch_utc": "2024-01-01T00:00:00Z",
+      "exclusions_sha256": "54b92f373b118d30b3d9828281434900c95a6b9b901f634f0cb0321caac60fba",
+      "fallback_reason": null,
+      "fit_support": null,
+      "mode": "raw",
+      "out_of_fit_period_utc_ns": [],
+      "period_days": 365.2425,
+      "profile_binding": {
+        "cadence_minutes": 30,
+        "dataset": "synthetic-climate",
+        "mapping_id": "tower-grid",
+        "physical_series_id": "synthetic-tower",
+        "reference": {
+          "cadence_minutes": 60,
+          "mapping_id": "reference-main-grid",
+          "reference_series_id": "reference-main",
+          "timestamp_convention": "instant"
+        },
+        "timestamp_convention": "left_mean",
+        "variable": "raw"
+      },
+      "reference_series_id": "reference-main",
+      "reference_snapshot_sha256": "a9dae4c65bf7fdd9c800553d506e7e7a8b5c5981c17653b2a952bfe957ccdcc8",
+      "selected_kind": "raw",
+      "selection_evidence": "synthetic selection for raw",
+      "target_series_id": "raw"
+    },
+    {
+      "calibration_id": "cal-constant",
+      "coef": [
+        2.0
+      ],
+      "effective_kind": "constant",
+      "epoch_utc": "2024-01-01T00:00:00Z",
+      "exclusions_sha256": "54b92f373b118d30b3d9828281434900c95a6b9b901f634f0cb0321caac60fba",
+      "fallback_reason": null,
+      "fit_support": {
+        "end_utc": "2024-01-01T01:00:00Z",
+        "member": "support/4462a577c7276d73a5198de058192be1b88e495f158b2ffac3ed64a6c695349e.json",
+        "n": 2,
+        "rows_sha256": "4462a577c7276d73a5198de058192be1b88e495f158b2ffac3ed64a6c695349e",
+        "start_utc": "2024-01-01T00:00:00Z",
+        "utc_ns": [
+          1704067200000000000,
+          1704070800000000000
+        ]
+      },
+      "mode": "refit",
+      "out_of_fit_period_utc_ns": [
+        1704085200000000000,
+        1704088800000000000
+      ],
+      "period_days": 365.2425,
+      "profile_binding": {
+        "cadence_minutes": 30,
+        "dataset": "synthetic-climate",
+        "mapping_id": "tower-grid",
+        "physical_series_id": "synthetic-tower",
+        "reference": {
+          "cadence_minutes": 60,
+          "mapping_id": "reference-main-grid",
+          "reference_series_id": "reference-main",
+          "timestamp_convention": "instant"
+        },
+        "timestamp_convention": "left_mean",
+        "variable": "constant"
+      },
+      "reference_series_id": "reference-main",
+      "reference_snapshot_sha256": "a9dae4c65bf7fdd9c800553d506e7e7a8b5c5981c17653b2a952bfe957ccdcc8",
+      "selected_kind": "constant",
+      "selection_evidence": "synthetic selection for constant",
+      "target_series_id": "constant"
+    },
+    {
+      "calibration_id": "cal-missing-fit",
+      "coef": [],
+      "effective_kind": null,
+      "epoch_utc": "2024-01-01T00:00:00Z",
+      "exclusions_sha256": "54b92f373b118d30b3d9828281434900c95a6b9b901f634f0cb0321caac60fba",
+      "fallback_reason": "missing_saved_application",
+      "fit_support": null,
+      "mode": "unavailable",
+      "out_of_fit_period_utc_ns": [],
+      "period_days": 365.2425,
+      "profile_binding": {
+        "cadence_minutes": 30,
+        "dataset": "synthetic-climate",
+        "mapping_id": "tower-grid",
+        "physical_series_id": "synthetic-tower",
+        "reference": {
+          "cadence_minutes": 60,
+          "mapping_id": "reference-main-grid",
+          "reference_series_id": "reference-main",
+          "timestamp_convention": "instant"
+        },
+        "timestamp_convention": "left_mean",
+        "variable": "missing-fit"
+      },
+      "reference_series_id": "reference-main",
+      "reference_snapshot_sha256": "a9dae4c65bf7fdd9c800553d506e7e7a8b5c5981c17653b2a952bfe957ccdcc8",
+      "selected_kind": "constant",
+      "selection_evidence": "synthetic selection for missing-fit",
+      "target_series_id": "missing-fit"
+    },
+    {
+      "calibration_id": "cal-seasonal-start",
+      "coef": [
+        1.0,
+        2.0,
+        -3.0
+      ],
+      "effective_kind": "seasonal",
+      "epoch_utc": "2024-01-01T00:00:00Z",
+      "exclusions_sha256": "54b92f373b118d30b3d9828281434900c95a6b9b901f634f0cb0321caac60fba",
+      "fallback_reason": null,
+      "fit_support": {
+        "end_utc": "2024-07-01T14:00:00Z",
+        "member": "support/8de9024b5b47d886d99c675326770203189abbb132e6b81c250d313537568bc8.json",
+        "n": 3,
+        "rows_sha256": "8de9024b5b47d886d99c675326770203189abbb132e6b81c250d313537568bc8",
+        "start_utc": "2024-01-01T00:00:00Z",
+        "utc_ns": [
+          1704067200000000000,
+          1711954800000000000,
+          1719842400000000000
+        ]
+      },
+      "mode": "saved_application",
+      "out_of_fit_period_utc_ns": [],
+      "period_days": 365.2425,
+      "profile_binding": {
+        "cadence_minutes": 30,
+        "dataset": "synthetic-climate",
+        "mapping_id": "tower-grid",
+        "physical_series_id": "synthetic-tower",
+        "reference": {
+          "cadence_minutes": 60,
+          "mapping_id": "reference-seasonal-grid",
+          "reference_series_id": "reference-seasonal",
+          "timestamp_convention": "instant"
+        },
+        "timestamp_convention": "instant",
+        "variable": "seasonal-start"
+      },
+      "reference_series_id": "reference-seasonal",
+      "reference_snapshot_sha256": "a9dae4c65bf7fdd9c800553d506e7e7a8b5c5981c17653b2a952bfe957ccdcc8",
+      "saved_effective_kind": "seasonal",
+      "saved_mode": "saved_application",
+      "selected_kind": "seasonal",
+      "selection_evidence": "synthetic selection for seasonal-start",
+      "target_series_id": "seasonal-start"
+    },
+    {
+      "calibration_id": "cal-seasonal-quarter",
+      "coef": [
+        1.0,
+        2.0,
+        -3.0
+      ],
+      "effective_kind": "seasonal",
+      "epoch_utc": "2024-01-01T00:00:00Z",
+      "exclusions_sha256": "54b92f373b118d30b3d9828281434900c95a6b9b901f634f0cb0321caac60fba",
+      "fallback_reason": null,
+      "fit_support": {
+        "end_utc": "2024-07-01T14:00:00Z",
+        "member": "support/8de9024b5b47d886d99c675326770203189abbb132e6b81c250d313537568bc8.json",
+        "n": 3,
+        "rows_sha256": "8de9024b5b47d886d99c675326770203189abbb132e6b81c250d313537568bc8",
+        "start_utc": "2024-01-01T00:00:00Z",
+        "utc_ns": [
+          1704067200000000000,
+          1711954800000000000,
+          1719842400000000000
+        ]
+      },
+      "mode": "saved_application",
+      "out_of_fit_period_utc_ns": [],
+      "period_days": 365.2425,
+      "profile_binding": {
+        "cadence_minutes": 30,
+        "dataset": "synthetic-climate",
+        "mapping_id": "tower-grid",
+        "physical_series_id": "synthetic-tower",
+        "reference": {
+          "cadence_minutes": 60,
+          "mapping_id": "reference-seasonal-grid",
+          "reference_series_id": "reference-seasonal",
+          "timestamp_convention": "instant"
+        },
+        "timestamp_convention": "instant",
+        "variable": "seasonal-quarter"
+      },
+      "reference_series_id": "reference-seasonal",
+      "reference_snapshot_sha256": "a9dae4c65bf7fdd9c800553d506e7e7a8b5c5981c17653b2a952bfe957ccdcc8",
+      "saved_effective_kind": "seasonal",
+      "saved_mode": "saved_application",
+      "selected_kind": "seasonal",
+      "selection_evidence": "synthetic selection for seasonal-quarter",
+      "target_series_id": "seasonal-quarter"
+    },
+    {
+      "calibration_id": "cal-seasonal-half",
+      "coef": [
+        1.0,
+        2.0,
+        -3.0
+      ],
+      "effective_kind": "seasonal",
+      "epoch_utc": "2024-01-01T00:00:00Z",
+      "exclusions_sha256": "54b92f373b118d30b3d9828281434900c95a6b9b901f634f0cb0321caac60fba",
+      "fallback_reason": null,
+      "fit_support": {
+        "end_utc": "2024-07-01T14:00:00Z",
+        "member": "support/8de9024b5b47d886d99c675326770203189abbb132e6b81c250d313537568bc8.json",
+        "n": 3,
+        "rows_sha256": "8de9024b5b47d886d99c675326770203189abbb132e6b81c250d313537568bc8",
+        "start_utc": "2024-01-01T00:00:00Z",
+        "utc_ns": [
+          1704067200000000000,
+          1711954800000000000,
+          1719842400000000000
+        ]
+      },
+      "mode": "saved_application",
+      "out_of_fit_period_utc_ns": [
+        1719845676000000000
+      ],
+      "period_days": 365.2425,
+      "profile_binding": {
+        "cadence_minutes": 30,
+        "dataset": "synthetic-climate",
+        "mapping_id": "tower-grid",
+        "physical_series_id": "synthetic-tower",
+        "reference": {
+          "cadence_minutes": 60,
+          "mapping_id": "reference-seasonal-grid",
+          "reference_series_id": "reference-seasonal",
+          "timestamp_convention": "instant"
+        },
+        "timestamp_convention": "instant",
+        "variable": "seasonal-half"
+      },
+      "reference_series_id": "reference-seasonal",
+      "reference_snapshot_sha256": "a9dae4c65bf7fdd9c800553d506e7e7a8b5c5981c17653b2a952bfe957ccdcc8",
+      "saved_effective_kind": "seasonal",
+      "saved_mode": "saved_application",
+      "selected_kind": "seasonal",
+      "selection_evidence": "synthetic selection for seasonal-half",
+      "target_series_id": "seasonal-half"
+    },
+    {
+      "calibration_id": "cal-alignment-1",
+      "coef": [],
+      "effective_kind": "raw",
+      "epoch_utc": "2024-01-01T00:00:00Z",
+      "exclusions_sha256": "54b92f373b118d30b3d9828281434900c95a6b9b901f634f0cb0321caac60fba",
+      "fallback_reason": null,
+      "fit_support": null,
+      "mode": "raw",
+      "out_of_fit_period_utc_ns": [],
+      "period_days": 365.2425,
+      "profile_binding": {
+        "cadence_minutes": 60,
+        "dataset": "synthetic-alignment",
+        "mapping_id": "alignment-grid-1",
+        "physical_series_id": "synthetic-alignment",
+        "reference": {
+          "cadence_minutes": 60,
+          "mapping_id": "alignment-grid-1",
+          "reference_series_id": "alignment-ref-1",
+          "timestamp_convention": "instant"
+        },
+        "timestamp_convention": "instant",
+        "variable": "alignment-1"
+      },
+      "reference_series_id": "alignment-ref-1",
+      "reference_snapshot_sha256": "a9dae4c65bf7fdd9c800553d506e7e7a8b5c5981c17653b2a952bfe957ccdcc8",
+      "selected_kind": "raw",
+      "selection_evidence": "synthetic selection for alignment-1",
+      "target_series_id": "alignment-1"
+    },
+    {
+      "calibration_id": "cal-alignment-2",
+      "coef": [],
+      "effective_kind": "raw",
+      "epoch_utc": "2024-01-01T00:00:00Z",
+      "exclusions_sha256": "54b92f373b118d30b3d9828281434900c95a6b9b901f634f0cb0321caac60fba",
+      "fallback_reason": null,
+      "fit_support": null,
+      "mode": "raw",
+      "out_of_fit_period_utc_ns": [],
+      "period_days": 365.2425,
+      "profile_binding": {
+        "cadence_minutes": 30,
+        "dataset": "synthetic-alignment",
+        "mapping_id": "alignment-grid-2",
+        "physical_series_id": "synthetic-alignment",
+        "reference": {
+          "cadence_minutes": 30,
+          "mapping_id": "alignment-grid-2",
+          "reference_series_id": "alignment-ref-2",
+          "timestamp_convention": "instant"
+        },
+        "timestamp_convention": "instant",
+        "variable": "alignment-2"
+      },
+      "reference_series_id": "alignment-ref-2",
+      "reference_snapshot_sha256": "a9dae4c65bf7fdd9c800553d506e7e7a8b5c5981c17653b2a952bfe957ccdcc8",
+      "selected_kind": "raw",
+      "selection_evidence": "synthetic selection for alignment-2",
+      "target_series_id": "alignment-2"
+    },
+    {
+      "calibration_id": "cal-alignment-3",
+      "coef": [],
+      "effective_kind": "raw",
+      "epoch_utc": "2024-01-01T00:00:00Z",
+      "exclusions_sha256": "54b92f373b118d30b3d9828281434900c95a6b9b901f634f0cb0321caac60fba",
+      "fallback_reason": null,
+      "fit_support": null,
+      "mode": "raw",
+      "out_of_fit_period_utc_ns": [],
+      "period_days": 365.2425,
+      "profile_binding": {
+        "cadence_minutes": 30,
+        "dataset": "synthetic-alignment",
+        "mapping_id": "alignment-grid-3",
+        "physical_series_id": "synthetic-alignment",
+        "reference": {
+          "cadence_minutes": 30,
+          "mapping_id": "alignment-grid-3",
+          "reference_series_id": "alignment-ref-3",
+          "timestamp_convention": "left_mean"
+        },
+        "timestamp_convention": "left_mean",
+        "variable": "alignment-3"
+      },
+      "reference_series_id": "alignment-ref-3",
+      "reference_snapshot_sha256": "a9dae4c65bf7fdd9c800553d506e7e7a8b5c5981c17653b2a952bfe957ccdcc8",
+      "selected_kind": "raw",
+      "selection_evidence": "synthetic selection for alignment-3",
+      "target_series_id": "alignment-3"
+    },
+    {
+      "calibration_id": "cal-alignment-4",
+      "coef": [],
+      "effective_kind": "raw",
+      "epoch_utc": "2024-01-01T00:00:00Z",
+      "exclusions_sha256": "54b92f373b118d30b3d9828281434900c95a6b9b901f634f0cb0321caac60fba",
+      "fallback_reason": null,
+      "fit_support": null,
+      "mode": "raw",
+      "out_of_fit_period_utc_ns": [],
+      "period_days": 365.2425,
+      "profile_binding": {
+        "cadence_minutes": 30,
+        "dataset": "synthetic-alignment",
+        "mapping_id": "alignment-grid-4",
+        "physical_series_id": "synthetic-alignment",
+        "reference": {
+          "cadence_minutes": 30,
+          "mapping_id": "alignment-grid-4",
+          "reference_series_id": "alignment-ref-4",
+          "timestamp_convention": "left_mean"
+        },
+        "timestamp_convention": "left_mean",
+        "variable": "alignment-4"
+      },
+      "reference_series_id": "alignment-ref-4",
+      "reference_snapshot_sha256": "a9dae4c65bf7fdd9c800553d506e7e7a8b5c5981c17653b2a952bfe957ccdcc8",
+      "selected_kind": "raw",
+      "selection_evidence": "synthetic selection for alignment-4",
+      "target_series_id": "alignment-4"
+    },
+    {
+      "calibration_id": "cal-alignment-5",
+      "coef": [],
+      "effective_kind": "raw",
+      "epoch_utc": "2024-01-01T00:00:00Z",
+      "exclusions_sha256": "54b92f373b118d30b3d9828281434900c95a6b9b901f634f0cb0321caac60fba",
+      "fallback_reason": null,
+      "fit_support": null,
+      "mode": "raw",
+      "out_of_fit_period_utc_ns": [],
+      "period_days": 365.2425,
+      "profile_binding": {
+        "cadence_minutes": 60,
+        "dataset": "synthetic-alignment",
+        "mapping_id": "alignment-grid-5",
+        "physical_series_id": "synthetic-alignment",
+        "reference": {
+          "cadence_minutes": 60,
+          "mapping_id": "alignment-grid-5",
+          "reference_series_id": "alignment-ref-5",
+          "timestamp_convention": "instant"
+        },
+        "timestamp_convention": "instant",
+        "variable": "alignment-5"
+      },
+      "reference_series_id": "alignment-ref-5",
+      "reference_snapshot_sha256": "a9dae4c65bf7fdd9c800553d506e7e7a8b5c5981c17653b2a952bfe957ccdcc8",
+      "selected_kind": "raw",
+      "selection_evidence": "synthetic selection for alignment-5",
+      "target_series_id": "alignment-5"
+    }
+  ],
+  "schema": "ecofill.climate_calibrations/1"
+}

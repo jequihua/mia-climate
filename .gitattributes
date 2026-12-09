@@ -1,0 +1,6 @@
+# The sync receipt, source identities and example manifests bind exact file bytes.
+* -text
+# Keep the existing Git checkout rules for front-only data and its documentation.
+/data/** !text
+*.nc binary
+*.parquet binary

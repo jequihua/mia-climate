@@ -1,0 +1,145 @@
+{
+  "context_kind": "application",
+  "correction_engine": {
+    "id": "ecofill.era5_math/1",
+    "source_sha256": "651699a75f63aafe4a5781cb076fe5c1398c27569191da08d296c6639ac84059"
+  },
+  "records": [
+    {
+      "calibration_id": "cal-seasonal-start",
+      "coef": [
+        1.0,
+        2.0,
+        -3.0
+      ],
+      "effective_kind": "seasonal",
+      "epoch_utc": "2024-01-01T00:00:00Z",
+      "exclusions_sha256": "54b92f373b118d30b3d9828281434900c95a6b9b901f634f0cb0321caac60fba",
+      "fallback_reason": null,
+      "fit_support": {
+        "end_utc": "2024-07-01T14:00:00Z",
+        "member": "support/8de9024b5b47d886d99c675326770203189abbb132e6b81c250d313537568bc8.json",
+        "n": 3,
+        "rows_sha256": "8de9024b5b47d886d99c675326770203189abbb132e6b81c250d313537568bc8",
+        "start_utc": "2024-01-01T00:00:00Z",
+        "utc_ns": [
+          1704067200000000000,
+          1711954800000000000,
+          1719842400000000000
+        ]
+      },
+      "mode": "saved_application",
+      "period_days": 365.2425,
+      "profile_binding": {
+        "cadence_minutes": 30,
+        "dataset": "synthetic-climate",
+        "mapping_id": "tower-grid",
+        "physical_series_id": "synthetic-tower",
+        "reference": {
+          "cadence_minutes": 60,
+          "mapping_id": "reference-seasonal-grid",
+          "reference_series_id": "reference-seasonal",
+          "timestamp_convention": "instant"
+        },
+        "timestamp_convention": "instant",
+        "variable": "seasonal-start"
+      },
+      "reference_series_id": "reference-seasonal",
+      "reference_snapshot_sha256": "a9dae4c65bf7fdd9c800553d506e7e7a8b5c5981c17653b2a952bfe957ccdcc8",
+      "selected_kind": "seasonal",
+      "selection_evidence": "synthetic selection for seasonal-start",
+      "target_series_id": "seasonal-start"
+    },
+    {
+      "calibration_id": "cal-seasonal-quarter",
+      "coef": [
+        1.0,
+        2.0,
+        -3.0
+      ],
+      "effective_kind": "seasonal",
+      "epoch_utc": "2024-01-01T00:00:00Z",
+      "exclusions_sha256": "54b92f373b118d30b3d9828281434900c95a6b9b901f634f0cb0321caac60fba",
+      "fallback_reason": null,
+      "fit_support": {
+        "end_utc": "2024-07-01T14:00:00Z",
+        "member": "support/8de9024b5b47d886d99c675326770203189abbb132e6b81c250d313537568bc8.json",
+        "n": 3,
+        "rows_sha256": "8de9024b5b47d886d99c675326770203189abbb132e6b81c250d313537568bc8",
+        "start_utc": "2024-01-01T00:00:00Z",
+        "utc_ns": [
+          1704067200000000000,
+          1711954800000000000,
+          1719842400000000000
+        ]
+      },
+      "mode": "saved_application",
+      "period_days": 365.2425,
+      "profile_binding": {
+        "cadence_minutes": 30,
+        "dataset": "synthetic-climate",
+        "mapping_id": "tower-grid",
+        "physical_series_id": "synthetic-tower",
+        "reference": {
+          "cadence_minutes": 60,
+          "mapping_id": "reference-seasonal-grid",
+          "reference_series_id": "reference-seasonal",
+          "timestamp_convention": "instant"
+        },
+        "timestamp_convention": "instant",
+        "variable": "seasonal-quarter"
+      },
+      "reference_series_id": "reference-seasonal",
+      "reference_snapshot_sha256": "a9dae4c65bf7fdd9c800553d506e7e7a8b5c5981c17653b2a952bfe957ccdcc8",
+      "selected_kind": "seasonal",
+      "selection_evidence": "synthetic selection for seasonal-quarter",
+      "target_series_id": "seasonal-quarter"
+    },
+    {
+      "calibration_id": "cal-seasonal-half",
+      "coef": [
+        1.0,
+        2.0,
+        -3.0
+      ],
+      "effective_kind": "seasonal",
+      "epoch_utc": "2024-01-01T00:00:00Z",
+      "exclusions_sha256": "54b92f373b118d30b3d9828281434900c95a6b9b901f634f0cb0321caac60fba",
+      "fallback_reason": null,
+      "fit_support": {
+        "end_utc": "2024-07-01T14:00:00Z",
+        "member": "support/8de9024b5b47d886d99c675326770203189abbb132e6b81c250d313537568bc8.json",
+        "n": 3,
+        "rows_sha256": "8de9024b5b47d886d99c675326770203189abbb132e6b81c250d313537568bc8",
+        "start_utc": "2024-01-01T00:00:00Z",
+        "utc_ns": [
+          1704067200000000000,
+          1711954800000000000,
+          1719842400000000000
+        ]
+      },
+      "mode": "saved_application",
+      "period_days": 365.2425,
+      "profile_binding": {
+        "cadence_minutes": 30,
+        "dataset": "synthetic-climate",
+        "mapping_id": "tower-grid",
+        "physical_series_id": "synthetic-tower",
+        "reference": {
+          "cadence_minutes": 60,
+          "mapping_id": "reference-seasonal-grid",
+          "reference_series_id": "reference-seasonal",
+          "timestamp_convention": "instant"
+        },
+        "timestamp_convention": "instant",
+        "variable": "seasonal-half"
+      },
+      "reference_series_id": "reference-seasonal",
+      "reference_snapshot_sha256": "a9dae4c65bf7fdd9c800553d506e7e7a8b5c5981c17653b2a952bfe957ccdcc8",
+      "selected_kind": "seasonal",
+      "selection_evidence": "synthetic selection for seasonal-half",
+      "target_series_id": "seasonal-half"
+    }
+  ],
+  "schema": "ecofill.climate_calibrations/1"
+}

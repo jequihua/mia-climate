@@ -1,0 +1,261 @@
+{
+  "schema": "ecofill.climate_exchange_contract/2",
+  "product_schema": "ecofill.climate_predictors/2",
+  "context_kinds": [
+    "application",
+    "replay"
+  ],
+  "required_manifest_fields": [
+    "schema",
+    "product_id",
+    "producer",
+    "context",
+    "target_profiles",
+    "source_identities",
+    "files",
+    "reference_profiles",
+    "correction_engine"
+  ],
+  "producer_fields": [
+    "name",
+    "version",
+    "source_sha256"
+  ],
+  "context_fields": [
+    "id",
+    "kind",
+    "reference_snapshot_sha256",
+    "recipe_sha256",
+    "exclusions_sha256"
+  ],
+  "target_profile_fields": [
+    "target_series_id",
+    "dataset",
+    "physical_series_id",
+    "variable",
+    "reference_series_id",
+    "cadence_minutes",
+    "timestamp_convention",
+    "mapping_id",
+    "calibration_id",
+    "model_support_start_utc",
+    "model_support_end_utc",
+    "required_timestamp_count"
+  ],
+  "source_identity_fields": [
+    "id",
+    "role",
+    "sha256"
+  ],
+  "file_fields": [
+    "role",
+    "path",
+    "bytes",
+    "sha256"
+  ],
+  "json_members": {
+    "station_mapping.json": {
+      "schema": "ecofill.climate_mappings/1",
+      "array": "records",
+      "record_fields": [
+        "mapping_id",
+        "physical_series_id",
+        "reference_series_id",
+        "status",
+        "reason",
+        "grid_latitude",
+        "grid_longitude",
+        "grid_index",
+        "coordinate_source_id",
+        "selection_policy",
+        "raw_source_ids"
+      ]
+    },
+    "calibration.json": {
+      "schema": "ecofill.climate_calibrations/1",
+      "array": "records",
+      "record_fields": [
+        "calibration_id",
+        "target_series_id",
+        "reference_series_id",
+        "selected_kind",
+        "effective_kind",
+        "coef",
+        "epoch_utc",
+        "period_days",
+        "mode",
+        "reference_snapshot_sha256",
+        "fit_support",
+        "exclusions_sha256",
+        "fallback_reason",
+        "selection_evidence"
+      ],
+      "fit_support_fields": [
+        "n",
+        "start_utc",
+        "end_utc",
+        "rows_sha256",
+        "member"
+      ],
+      "mode_values": [
+        "saved_application",
+        "refit",
+        "raw",
+        "unavailable"
+      ]
+    },
+    "validation.json": {
+      "schema": "ecofill.climate_validation/1",
+      "fields": [
+        "product_id",
+        "context_id",
+        "checks",
+        "raw_coverage",
+        "query_coverage",
+        "unavailable_counts",
+        "limitations",
+        "reference_coverage"
+      ]
+    }
+  },
+  "required_members": {
+    "predictors": "predictors.parquet",
+    "mappings": "station_mapping.json",
+    "calibrations": "calibration.json",
+    "validation": "validation.json",
+    "reference_era": "reference_era.parquet"
+  },
+  "parquet_columns": [
+    {
+      "name": "target_series_id",
+      "arrow_type": "string",
+      "nullable": false
+    },
+    {
+      "name": "timestamp_utc",
+      "arrow_type": "UTC timestamp[s|ms|us|ns], losslessly normalizable to int64 ns",
+      "nullable": false
+    },
+    {
+      "name": "era_raw_c",
+      "arrow_type": "float64",
+      "nullable": true
+    },
+    {
+      "name": "E_c",
+      "arrow_type": "float64",
+      "nullable": true
+    },
+    {
+      "name": "mapping_id",
+      "arrow_type": "string",
+      "nullable": false
+    },
+    {
+      "name": "calibration_id",
+      "arrow_type": "string",
+      "nullable": false
+    },
+    {
+      "name": "availability",
+      "arrow_type": "string",
+      "nullable": false
+    }
+  ],
+  "availability_values": [
+    "available",
+    "mapping_unavailable",
+    "outside_raw_coverage",
+    "raw_missing",
+    "correction_unavailable"
+  ],
+  "unique_key": [
+    "target_series_id",
+    "timestamp_utc"
+  ],
+  "timestamp_conventions": [
+    "instant",
+    "left_mean"
+  ],
+  "working_unit": "degree_Celsius",
+  "raw_unit": "K",
+  "raw_conversion": {
+    "multiply": 1.0,
+    "add": -273.15
+  },
+  "correction": {
+    "kinds": [
+      "raw",
+      "constant",
+      "seasonal"
+    ],
+    "epoch_utc": "2024-01-01T00:00:00Z",
+    "period_days": 365.2425,
+    "seasonal_coefficient_order": [
+      "intercept",
+      "annual_sine",
+      "annual_cosine"
+    ]
+  },
+  "alignment_order": "convert raw K to C; align raw to query; apply correction at query timestamp",
+  "v6_endpoint_rule": "query_timestamp + native_cadence <= last_raw_timestamp",
+  "fit_truth": "authenticated original permissible reference observations only",
+  "T_and_reference_lags_owner": "ecofill",
+  "correction_engine_fields": [
+    "id",
+    "source_sha256"
+  ],
+  "correction_engine_id": "ecofill.era5_math/1",
+  "reference_profile_fields": [
+    "reference_series_id",
+    "mapping_id",
+    "cadence_minutes",
+    "timestamp_convention",
+    "support_start_utc",
+    "support_end_utc",
+    "required_timestamp_count"
+  ],
+  "reference_era_columns": [
+    {
+      "name": "reference_series_id",
+      "arrow_type": "string",
+      "nullable": false
+    },
+    {
+      "name": "timestamp_utc",
+      "arrow_type": "UTC timestamp[s|ms|us|ns], losslessly normalizable to int64 ns",
+      "nullable": false
+    },
+    {
+      "name": "era_raw_c",
+      "arrow_type": "float64",
+      "nullable": true
+    },
+    {
+      "name": "mapping_id",
+      "arrow_type": "string",
+      "nullable": false
+    },
+    {
+      "name": "availability",
+      "arrow_type": "string",
+      "nullable": false
+    }
+  ],
+  "reference_era_unique_key": [
+    "reference_series_id",
+    "mapping_id",
+    "timestamp_utc"
+  ],
+  "reference_era_availability_values": [
+    "available",
+    "mapping_unavailable",
+    "outside_raw_coverage",
+    "raw_missing"
+  ],
+  "extra_columns": "allowed, ignored by model feature selection",
+  "numeric_input_types": "floating encodings normalized to float64; absence is null, not NaN/Inf",
+  "correction_math_owner": "ecofill shared pure module; identical source imported or vendored by mia-climate",
+  "inner_block_correction_owner": "ecofill using shared helper and reference ERA support",
+  "support_request": "full native modeling history, queries, lag timestamps and boundary support, not only delivery gaps"
+}

@@ -11,6 +11,7 @@ top-level shape.
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 from typing import Any
 
@@ -584,6 +585,172 @@ def _load_script_main():
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module.main
+
+
+def _validate_stage_cli(tmp_path: Path, manifest_type: str, records, *, root: Path | None = None, **fields):
+    root = root or tmp_path / "run"
+    stage_path = tmp_path / "stage.json"
+    output = tmp_path / "report.json"
+    _write_json(stage_path, {
+        "manifest_type": manifest_type, "mode": "execute", "output_root": "runs/example",
+        "results": records, **fields,
+    })
+    rc = _load_script_main()([
+        "--stage-manifest", str(stage_path), "--output", str(output), "--output-root", str(root),
+    ])
+    report = json.loads(output.read_text(encoding="utf-8"))
+    assert report["mode"] == "execute"
+    assert report["stage_manifest_hash"] == compute_file_hash(stage_path)
+    return rc, report
+
+
+@pytest.mark.parametrize(("damage", "reason"), [
+    ("absent", "missing"), ("units", "units"), ("nan", "all values are NaN"),
+    ("identity", "variable"), ("year", "year coverage"),
+])
+def test_executed_daily_cli_checks_every_declared_product(tmp_path: Path, damage, reason):
+    directory = tmp_path / "run" / "intermediate" / "daily" / "tmax"
+    good, bad = directory / "2000.nc", directory / "2001.nc"
+    _write_daily_tmax(good)
+    if damage != "absent":
+        _write_daily_tmax(bad, year=2001, wrong_units=damage == "units", all_nan=damage == "nan",
+                          wrong_var="tmin" if damage == "identity" else None,
+                          wrong_year=2002 if damage == "year" else None)
+    records = [
+        {"output_path": str(bad), "status": "preprocessed", "project_variable": "tmax", "year": 2001},
+        {"output_path": "runs/example/intermediate/daily/tmax/2000.nc", "status": "skipped_existing",
+         "project_variable": "tmax", "year": 2000},
+    ]
+    rc, report = _validate_stage_cli(tmp_path, "era5_land_preprocessing_run", records)
+    check, = report["checks"]
+    assert rc == 1
+    assert report["execution_status"] == EXECUTION_STATUS_FAILED
+    assert check["check_id"] == CHECK_DAILY_PRODUCTS
+    assert check["status"] == STATUS_FAILED
+    assert [r["status"] for r in check["products"]] == [STATUS_FAILED, STATUS_PASSED]
+    assert reason in check["products"][0]["message"]
+    assert check["products"][1]["artifact_path"] == good.as_posix()
+
+
+@pytest.mark.parametrize(("previous_day", "expected_rc", "expected_status"), [
+    ("1999-12-31", 0, STATUS_WARNING), ("1999-12-30", 1, STATUS_FAILED),
+])
+def test_executed_precipitation_local_year_and_zero_warning(tmp_path: Path, previous_day, expected_rc, expected_status):
+    path = tmp_path / "run" / "intermediate" / "daily" / "pr" / "2000.nc"
+    path.parent.mkdir(parents=True)
+    xr.DataArray(np.zeros((2, 1, 1)), dims=("time", "lat", "lon"),
+                 coords={"time": np.array([previous_day, "2000-01-01"], dtype="datetime64[ns]"),
+                         "lat": [0.0], "lon": [0.0]}, name="pr", attrs={"units": "mm/day"}
+                 ).to_netcdf(path, engine="h5netcdf")
+    records = [{"output_path": "intermediate/daily/pr/2000.nc", "project_variable": "pr",
+                "status": "preprocessed", "year": 2000}]
+    rc, report = _validate_stage_cli(tmp_path, "era5_land_preprocessing_run", records,
+                                     precipitation_policy="legacy_utc_minus_7")
+    assert rc == expected_rc
+    assert report["checks"][0]["products"][0]["status"] == expected_status
+    assert report["checks"][0]["status"] == expected_status
+    assert report["execution_status"] == (EXECUTION_STATUS_PASSED_WITH_WARNINGS if expected_rc == 0
+                                          else EXECUTION_STATUS_FAILED)
+
+
+@pytest.mark.parametrize(("damage", "expected"), [
+    (None, STATUS_PASSED), ("units", STATUS_FAILED), ("nan", STATUS_FAILED), ("identity", STATUS_FAILED),
+])
+def test_executed_index_cli_uses_units_from_both_spec_families(tmp_path: Path, damage, expected):
+    root = tmp_path / "run"
+    records = []
+    for index_id, units in (("Tmx", "degC"), ("SU", "days"), ("PRCPTOT", "mm"), ("CDD", "days")):
+        path = root / "derived" / "indices" / f"{index_id}.nc"
+        _write_annual_index(path, index_id="CWD" if index_id == "CDD" and damage == "identity" else index_id,
+                            units="mm" if index_id == "CDD" and damage == "units" else units,
+                            values=[0], all_nan=index_id == "CDD" and damage == "nan")
+        records.append({"index_id": index_id, "status": "skipped_existing" if index_id == "SU" else "computed",
+                        "output_path": path.relative_to(root).as_posix()})
+    (root / "derived" / "indices" / "unlisted.nc").write_bytes(b"not a product")
+    rc, report = _validate_stage_cli(tmp_path, "era5_land_index_run", records)
+    check, = report["checks"]
+    assert rc == (1 if damage else 0)
+    assert check["check_id"] == CHECK_INDEX_PRODUCTS
+    assert check["status"] == expected
+    assert [r["status"] for r in check["products"]] == [STATUS_PASSED] * 3 + [expected]
+
+
+def test_executed_manifest_rejects_escape_and_unsuccessful_records(tmp_path: Path):
+    outside = tmp_path / "outside.nc"
+    _write_annual_index(outside, index_id="TXx", units="degC", values=[1.0])
+    records = [
+        {"index_id": "TXx", "status": "computed", "output_path": path}
+        for path in (str(outside), "../outside.nc", "runs/example/../outside.nc", "")
+    ]
+    stale = tmp_path / "run" / "stale.nc"
+    _write_annual_index(stale, index_id="TXx", units="degC", values=[1.0])
+    records.append({"index_id": "TXx", "status": "missing_input", "output_path": "stale.nc"})
+    rc, report = _validate_stage_cli(tmp_path, "era5_land_index_run", records)
+    assert rc == 1
+    products = report["checks"][0]["products"]
+    assert [r["status"] for r in products] == [STATUS_FAILED] * len(records)
+    assert "missing_input" in products[-1]["message"]
+
+
+def _link_directory(link: Path, target: Path) -> None:
+    if os.name == "nt":
+        # A directory junction exercises Windows path resolution without elevated privileges.
+        import _winapi
+
+        _winapi.CreateJunction(str(target), str(link))
+    else:
+        link.symlink_to(target, target_is_directory=True)
+
+
+@pytest.mark.parametrize(("producer", "consumer", "member", "status"), [
+    ("canonical", "canonical", "TXx.nc", STATUS_PASSED),
+    ("parent", "parent", "TXx.nc", STATUS_PASSED),
+    ("parent", "canonical", "TXx.nc", STATUS_PASSED),
+    ("canonical", "parent", "TXx.nc", STATUS_PASSED),
+    ("alias", "canonical", "TXx.nc", STATUS_PASSED),
+    ("canonical", "alias", "TXx.nc", STATUS_PASSED),
+    ("alias", "parent", "TXx.nc", STATUS_PASSED),
+    ("parent", "alias", "TXx.nc", STATUS_PASSED),
+    ("alias", "alias", "TXx.nc", STATUS_PASSED),
+    ("parent", "parent", "../outside/TXx.nc", STATUS_FAILED),
+    ("alias", "canonical", "external/TXx.nc", STATUS_FAILED),
+    ("outside", "canonical", "TXx.nc", STATUS_FAILED),
+])
+def test_executed_cli_resolves_producer_and_consumer_roots(tmp_path, producer, consumer, member, status):
+    (tmp_path / "project").mkdir()
+    roots = {"canonical": tmp_path / "run", "parent": tmp_path / "project" / ".." / "run",
+             "alias": tmp_path / "alias", "outside": tmp_path / "outside"}
+    for location in ("canonical", "outside"):
+        _write_annual_index(roots[location] / "TXx.nc", index_id="TXx", units="degC", values=[1.0])
+    _link_directory(roots["alias"], roots["canonical"])
+    _link_directory(roots["canonical"] / "external", roots["outside"])
+    path = roots[producer] / member
+    records = [{"index_id": "TXx", "status": "computed", "output_path": path.as_posix()}]
+    rc, report = _validate_stage_cli(tmp_path, "era5_land_index_run", records,
+                                     root=roots[consumer], output_root=roots[producer].as_posix())
+    assert rc == (0 if status == STATUS_PASSED else 1)
+    check, = report["checks"]
+    assert check["status"] == status
+    product, = check["products"]
+    assert product["status"] == status
+    if status == STATUS_PASSED:
+        assert product["artifact_path"] == path.resolve().as_posix()
+
+
+def test_pipeline_aggregates_executed_downstream_manifest(tmp_path: Path):
+    pipeline_path, pipeline = _build_synthetic_pipeline(tmp_path)
+    stage_path = Path(pipeline["steps"][-1]["output_path"])
+    stage = json.loads(stage_path.read_text(encoding="utf-8"))
+    stage.update(mode="execute", results=[{"index_id": "CDD", "status": "computed", "output_path": "absent.nc"}])
+    _write_json(stage_path, stage)
+    pipeline["steps"][-1]["output_hash"] = compute_file_hash(stage_path)
+    _write_json(pipeline_path, pipeline)
+    results = run_validation(pipeline_manifest_path=pipeline_path, output_root=pipeline_path.parent)
+    daily, index = results[-2:]
+    assert daily.status == STATUS_SKIPPED
+    assert index.status == STATUS_FAILED
+    assert index.products[0].check_id == "index/CDD"
+    assert index.products[0].artifact_path == (stage_path.parent / "absent.nc").as_posix()
 
 
 def test_script_main_canonical_dry_run_exits_zero(tmp_path: Path, capsys):

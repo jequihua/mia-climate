@@ -2,7 +2,11 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
+import subprocess
+import sys
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -361,3 +365,143 @@ def test_script_main_returns_error_for_inverted_year_range(tmp_path: Path, capsy
     assert rc == 2
     captured = capsys.readouterr()
     assert "download planning failed" in captured.err
+
+
+def _synthetic_region(tmp_path, region_id="west_rbmnn", box=(2, 1, 1, 2)):
+    north, west, south, east = box
+    digest = hashlib.sha256(json.dumps(box).encode()).hexdigest()
+    region = _stub_region_manifest(
+        region_id=region_id,
+        geometry_path=f"{region_id}.geojson",
+        geometry_hash=f"sha256:{digest}",
+        bbox_north_west_south_east=list(box),
+        bbox_west_south_east_north=[west, south, east, north],
+    )
+    path = tmp_path / "region.json"
+    path.write_text(json.dumps(region), encoding="utf-8")
+    return path
+
+
+def _ecofill_plan(tmp_path, region_path, start, end, *options):
+    output = tmp_path / "plan.json"
+    assert _load_script_main()([
+        "--region-manifest", str(region_path), "--output", str(output),
+        "--profile", "ecofill-t2m", "--start-date", start, "--end-date", end,
+        *options,
+    ]) == 0
+    return json.loads(output.read_text(encoding="utf-8"))
+
+
+def _requested_days(requests):
+    days = []
+    for request in requests:
+        payload = request["payload"]
+        days.extend(
+            date(int(payload["year"]), int(month), int(day))
+            for month in payload["month"] for day in payload["day"]
+        )
+    return sorted(days)
+
+
+def test_ecofill_cli_plans_two_regions_and_an_append_exactly_once(tmp_path):
+    ids, paths = set(), set()
+    for label, box in [("west_rbmnn", (2, 1, 1, 2)), ("east_rbrl_redb", (2, 3, 1, 4))]:
+        region = _synthetic_region(tmp_path, label, box)
+        requests = []
+        for start, end in [("2023-12-30", "2024-03-02"), ("2024-03-03", "2024-03-04")]:
+            plan = _ecofill_plan(tmp_path, region, start, end, "--lag-hours", "0")
+            assert plan["region_id"] == label
+            assert plan["fit_window"] is None
+            assert plan["query_window"]["start_date"] == start
+            assert plan["query_window"]["end_date"] == end
+            first, last = date.fromisoformat(start), date.fromisoformat(end)
+            assert _requested_days(plan["requests"]) == [
+                first + timedelta(days=i) for i in range((last - first).days + 1)
+            ]
+            requests.extend(plan["requests"])
+        for request in requests:
+            assert request["request_id"] not in ids
+            ids.add(request["request_id"])
+            assert request["output_path"] not in paths
+            paths.add(request["output_path"])
+            assert request["dataset"] == "reanalysis-era5-land"
+            assert request["request_kind"] == "hourly_temperature"
+            assert request["payload"]["variable"] == ["2m_temperature"]
+            assert request["payload"]["time"] == [f"{hour:02d}:00" for hour in range(24)]
+            assert request["payload"]["area"] == list(box)
+
+
+def test_ecofill_request_identity_binds_region_and_payload(tmp_path):
+    def request(label, box):
+        region = _synthetic_region(tmp_path, label, box)
+        return _ecofill_plan(
+            tmp_path, region, "2024-10-10", "2024-10-10", "--lag-hours", "0"
+        )["requests"][0]
+
+    original = request("west_rbmnn", (2, 1, 1, 2))
+    assert request("west_rbmnn", (2, 1, 1, 2)) == original
+    for changed in [request("east_rbrl_redb", (2, 1, 1, 2)), request("west_rbmnn", (2, 3, 1, 4))]:
+        assert changed["request_id"] != original["request_id"]
+        assert changed["output_path"] != original["output_path"]
+
+
+@pytest.mark.parametrize("options,first_hour,last_hour", [
+    ([], "2024-02-29T00:00:00Z", "2024-03-02T23:00:00Z"),
+    (["--exterior-hour"], "2024-02-29T00:00:00Z", "2024-03-03T00:00:00Z"),
+    (["--cadence-minutes", "30"], "2024-02-29T00:00:00Z", "2024-03-03T00:00:00Z"),
+    (["--alignment", "left_mean"], "2024-02-29T00:00:00Z", "2024-03-03T00:00:00Z"),
+    (["--alignment", "end_mean"], "2024-02-28T23:00:00Z", "2024-03-02T23:00:00Z"),
+    (["--fit-start-date", "2024-02-27", "--fit-end-date", "2024-03-04", "--exterior-hour"],
+     "2024-02-27T00:00:00Z", "2024-03-05T00:00:00Z"),
+])
+def test_ecofill_reports_query_and_exact_hourly_support(tmp_path, options, first_hour, last_hour):
+    plan = _ecofill_plan(tmp_path, _synthetic_region(tmp_path), "2024-03-01", "2024-03-02", *options)
+    assert plan["query_window"]["start_date"] == "2024-03-01"
+    assert plan["query_window"]["end_date"] == "2024-03-02"
+    if "--fit-start-date" in options:
+        assert plan["fit_window"]["start_date"] == "2024-02-27"
+        assert plan["fit_window"]["end_date"] == "2024-03-04"
+    [raw] = plan["raw_windows"]
+    assert raw["start_utc"].endswith("Z") and raw["end_utc"].endswith("Z")
+    assert datetime.fromisoformat(raw["start_utc"]) == datetime.fromisoformat(first_hour)
+    assert datetime.fromisoformat(raw["end_utc"]) == datetime.fromisoformat(last_hour)
+    first, last = date.fromisoformat(first_hour[:10]), date.fromisoformat(last_hour[:10])
+    assert _requested_days(plan["requests"]) == [
+        first + timedelta(days=i) for i in range((last - first).days + 1)
+    ]
+
+
+def test_disjoint_fit_and_prediction_report_only_required_hours(tmp_path, capsys):
+    plan = _ecofill_plan(tmp_path, _synthetic_region(tmp_path), "2024-03-01", "2024-03-01",
+                         "--fit-start-date", "2024-01-01", "--fit-end-date", "2024-01-01",
+                         "--lag-hours", "0")
+    expected = [
+        {"start_utc": f"2024-{month}-01T00:00:00Z", "end_utc": f"2024-{month}-01T23:00:00Z"}
+        for month in ("01", "03")
+    ]
+    assert plan["raw_windows"] == expected
+    assert _requested_days(plan["requests"]) == [date(2024, 1, 1), date(2024, 3, 1)]
+    raw_lines = [line for line in capsys.readouterr().out.splitlines() if line.startswith("required raw")]
+    assert raw_lines == [
+        f"required raw hours (UTC): {window['start_utc']} through {window['end_utc']}"
+        for window in expected
+    ]
+
+
+@pytest.mark.parametrize("options", [
+    ["--start-year", "2024", "--end-year", "2024"],
+    ["--include-hourly-temperature"],
+    ["--fit-start-date", "2024-02-01"],
+    ["--fit-end-date", "2024-02-28"],
+    ["--fit-start-date", "2024-03-02", "--fit-end-date", "2024-02-28"],
+])
+def test_ecofill_cli_refuses_incompatible_options(tmp_path, options):
+    output = tmp_path / "plan.json"
+    result = subprocess.run([
+        sys.executable, "-B", REPO_ROOT / "scripts/01_plan_downloads.py",
+        "--region-manifest", str(_synthetic_region(tmp_path)), "--output", str(output),
+        "--profile", "ecofill-t2m", "--start-date", "2024-03-01", "--end-date", "2024-03-01",
+        *options,
+    ], capture_output=True)
+    assert result.returncode == 2, result.stderr
+    assert not output.exists()
