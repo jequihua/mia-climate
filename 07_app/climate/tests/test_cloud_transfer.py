@@ -3,7 +3,7 @@
 import json
 from pathlib import Path
 import sys
-from unittest.mock import Mock
+from unittest.mock import MagicMock, Mock
 
 import pytest
 
@@ -179,7 +179,7 @@ def run_v2_job(store, manifest, context, **options):
                             "staged-v2", **(pins | options))
 
 
-def test_v2_interruption_resume_and_fresh_pinned_read(v2_job, tmp_path, monkeypatch):
+def test_v2_interruption_resume_and_fresh_pinned_read(v2_job, tmp_path):
     store, manifest, context = v2_job
     store.stop_at = OUT + "/exchange/predictors.parquet"
     with pytest.raises(InterruptedError):
@@ -194,18 +194,17 @@ def test_v2_interruption_resume_and_fresh_pinned_read(v2_job, tmp_path, monkeypa
     assert store.objects[ARCHIVE][0] == manifest["archive"]["generation"]
 
     class PinnedReader:
-        def read(self, key, gen):
-            return store.read(key, gen)
+        def read(self, key, gen, max_bytes):
+            return store.read(key, gen, max_bytes)
 
     folder = tmp_path / "readback"
     recovered = transfer.read_v2(PinnedReader(), OUT, result["receipt"], folder, context, ENGINE)
     assert recovered == {key: result[key] for key in ("product_id", "manifest_sha256")}
     assert (folder / "predictors.parquet").exists()
     assert (folder / "reference_era.parquet").exists()
-    with monkeypatch.context() as limited:
-        limited.setattr(transfer, "LIMIT", result["output_bytes"] - 1)
-        with pytest.raises(ValueError, match="publication exceeds transfer budget"):
-            transfer.read_v2(PinnedReader(), OUT, result["receipt"], tmp_path / "oversize", context, ENGINE)
+    with pytest.raises(ValueError, match="publication exceeds transfer budget"):
+        transfer.read_v2(PinnedReader(), OUT, result["receipt"], tmp_path / "oversize", context, ENGINE,
+                         output_limit=result["output_bytes"] - 1)
     assert not (tmp_path / "oversize").exists()
     key = OUT + "/exchange/predictors.parquet"
     gen, data = store.objects[key]
@@ -233,9 +232,9 @@ def test_v2_preserves_conflicting_generation(v2_job):
     ("outside path", "invalid relative transfer path"),
     ("archive alias", "aliased transfer file"),
     ("undeclared recipe", "must be declared"),
-    ("byte budget", "input set exceeds transfer budget"),
+    ("byte budget", "object exceeds transfer budget"),
 ])
-def test_v2_rejects_bad_inputs_before_publication(v2_job, monkeypatch, problem, message):
+def test_v2_rejects_bad_inputs_before_publication(v2_job, problem, message):
     store, manifest, _ = v2_job
     pins = {}
     if problem == "archive digest":
@@ -253,7 +252,72 @@ def test_v2_rejects_bad_inputs_before_publication(v2_job, monkeypatch, problem, 
     elif problem == "undeclared recipe":
         manifest["recipe"] = "unknown.json"
     else:
-        monkeypatch.setattr(transfer, "LIMIT", 1)
+        pins["input_limit"] = 1
     with pytest.raises(ValueError, match=message):
         run_v2_job(*v2_job, **pins)
     assert not any(key.startswith(OUT + "/") for key in store.objects)
+
+
+@pytest.mark.parametrize("name", ["INPUT_LIMIT_MIB", "OUTPUT_LIMIT_MIB"])
+@pytest.mark.parametrize("value", ["", "0", "-1", "1.5", "2GiB"])
+def test_invalid_limit_fails_before_bucket_access(monkeypatch, name, value, capsys):
+    monkeypatch.setenv("EXPECTED_SCOPE", "application")
+    monkeypatch.setenv("BUCKET", "synthetic")
+    monkeypatch.setenv(name, value)
+    bucket = Mock()
+    monkeypatch.setattr(transfer, "Bucket", bucket)
+    assert transfer.main() == 1
+    assert json.loads(capsys.readouterr().err)["error"] == "ValueError"
+    bucket.assert_not_called()
+
+
+def test_independent_job_settings(monkeypatch):
+    for name in ("INPUT_LIMIT_MIB", "OUTPUT_LIMIT_MIB"):
+        monkeypatch.delenv(name, raising=False)
+        assert transfer.configured_limit(name) == 64 * 1024**2
+    monkeypatch.setenv("INPUT_LIMIT_MIB", "128")
+    assert transfer.configured_limit("INPUT_LIMIT_MIB") == 128 * 1024**2
+    assert transfer.configured_limit("OUTPUT_LIMIT_MIB") == 64 * 1024**2
+    monkeypatch.setenv("OUTPUT_LIMIT_MIB", "256")
+    assert transfer.configured_limit("OUTPUT_LIMIT_MIB") == 256 * 1024**2
+
+
+def test_v2_exact_totals_and_independent_enforcement(v2_job):
+    store, manifest, context = v2_job
+    result = run_v2_job(store, manifest, context)
+    input_bytes, output_bytes = result["input_bytes"], result["output_bytes"]
+    assert run_v2_job(*v2_job, input_limit=input_bytes, output_limit=output_bytes) == result
+    with pytest.raises(transfer.TransferLimitExceeded):
+        run_v2_job(*v2_job, input_limit=input_bytes - 1, output_limit=output_bytes * 2)
+    with pytest.raises(ValueError, match="publication exceeds transfer budget"):
+        run_v2_job(*v2_job, input_limit=input_bytes * 2, output_limit=output_bytes - 1)
+
+
+def test_staged_limits_include_input_manifest_and_output_receipt(job, tmp_path):
+    store, pin = job
+    inputs = sum(len(data) for _, data in store.objects.values())
+    with pytest.raises(transfer.TransferLimitExceeded):
+        transfer.execute(store, INPUT, pin, OUT, "application", input_limit=inputs - 1)
+    assert not any(key.startswith(OUT + "/") for key in store.objects)
+    result = transfer.execute(store, INPUT, pin, OUT, "application", input_limit=inputs)
+    outputs = sum(len(data) for key, (_, data) in store.objects.items() if key.startswith(OUT + "/"))
+    assert transfer.execute(store, INPUT, pin, OUT, "application", input_limit=inputs, output_limit=outputs) == result
+    with pytest.raises(ValueError, match="publication exceeds transfer budget"):
+        transfer.execute(store, INPUT, pin, "versions/limited", "application", output_limit=outputs - 1)
+    assert "versions/limited/manifest.json" not in store.objects
+    with pytest.raises(transfer.TransferLimitExceeded):
+        transfer.read_version(store, OUT, result["manifest"], tmp_path / "limited", "application", outputs - 1)
+
+
+def test_stream_stops_at_remaining_allowance(monkeypatch):
+    http = Mock()
+    http.headers = {}
+    http.get.return_value.json.return_value = {"access_token": "fixture"}
+    monkeypatch.setattr(transfer.requests, "Session", lambda: http)
+    bucket = transfer.Bucket("example")
+    response = MagicMock()
+    http.get.return_value = response
+    response.iter_content.return_value = [b"abc", b"de"]
+    assert bucket.read("file", "1", 5) == b"abcde"
+    with pytest.raises(transfer.TransferLimitExceeded):
+        bucket.read("file", "1", 4)

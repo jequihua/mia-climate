@@ -17,12 +17,26 @@ from lib.acquisition import STATUS_DOWNLOADED, execute_results, load_cdsapi_clie
 from lib.pipeline_runner import plan_hourly_region
 
 CLI = Path(__file__).with_name("scripts") / "10_prepare_ecofill_predictors.py"
-LIMIT = 64 * 1024 * 1024
+MIB = 1024 * 1024
+DEFAULT_LIMIT = 64 * MIB
 V2_PUBLICATION = "mia-climate.publication/2"
 
 
 class PublicationConflict(ValueError):
     """A create-only key already holds different bytes."""
+
+
+class TransferLimitExceeded(ValueError):
+    """A transfer exceeded the remaining byte allowance."""
+
+
+def configured_limit(name):
+    value = os.getenv(name)
+    if value is None:
+        return DEFAULT_LIMIT
+    if not re.fullmatch(r"[1-9][0-9]*", value):
+        raise ValueError(f"{name} must be a positive whole number of MiB")
+    return int(value) * MIB
 
 
 def portable(name):
@@ -61,16 +75,16 @@ class Bucket:
     def url(self, key):
         return f"https://storage.googleapis.com/storage/v1/b/{self.bucket}/o/{quote(key, safe='')}"
 
-    def read(self, key, gen):
+    def read(self, key, gen, max_bytes):
         response = self.http.get(self.url(key), params={"alt": "media", "generation": generation(gen)},
                                  stream=True, timeout=60)
         with response:
             response.raise_for_status()
             data = bytearray()
             for block in response.iter_content(64 * 1024):
+                if len(data) + len(block) > max_bytes:
+                    raise TransferLimitExceeded("object exceeds transfer budget")
                 data.extend(block)
-                if len(data) > LIMIT:
-                    raise ValueError("object exceeds transfer budget")
             return bytes(data)
 
     def current(self, key):
@@ -89,8 +103,8 @@ class Bucket:
         return generation(response.json()["generation"])
 
 
-def checked_read(store, key, binding):
-    data = store.read(key, generation(binding["generation"]))
+def checked_read(store, key, binding, max_bytes):
+    data = store.read(key, generation(binding["generation"]), max_bytes)
     if digest(data) != binding["sha256"]:
         raise ValueError("object digest mismatch")
     return data
@@ -101,22 +115,23 @@ def put(store, key, data):
         gen = store.create(key, data)
     except FileExistsError:
         gen = store.current(key)
-        if store.read(key, generation(gen)) != data:
+        try:
+            existing = store.read(key, generation(gen), len(data))
+        except TransferLimitExceeded as error:
+            raise PublicationConflict("existing immutable object digest mismatch") from error
+        if existing != data:
             raise PublicationConflict("existing immutable object digest mismatch")
         return {"generation": gen, "sha256": digest(data)}
     binding = {"generation": generation(gen), "sha256": digest(data)}
-    checked_read(store, key, binding)
+    checked_read(store, key, binding, len(data))
     return binding
 
 
-def stage(store, prefix, manifest, directory):
-    total = 0
+def stage(store, prefix, manifest, directory, remaining):
     for name, binding in manifest["files"].items():
         target = directory / portable(name)
-        data = checked_read(store, prefix + "/" + portable(binding["object"]), binding)
-        total += len(data)
-        if total > LIMIT:
-            raise ValueError("input set exceeds transfer budget")
+        data = checked_read(store, prefix + "/" + portable(binding["object"]), binding, remaining)
+        remaining -= len(data)
         target.parent.mkdir(parents=True, exist_ok=True)
         with target.open("xb") as stream:
             stream.write(data)
@@ -143,7 +158,7 @@ def distinct_paths(names):
                 raise ValueError("aliased transfer directory")
 
 
-def stage_v2(store, inputs, output, data, root, context_sha256):
+def stage_v2(store, inputs, output, data, root, context_sha256, input_limit):
     from lib.ecofill_v2.profiles import read_json
 
     manifest = read_json(data)
@@ -170,10 +185,8 @@ def stage_v2(store, inputs, output, data, root, context_sha256):
         raise ValueError("input document must not alias its manifest")
     total = len(data)
     for name, key, binding in [*objects, ("hourly.nc", source, archive)]:
-        content = checked_read(store, key, binding)
+        content = checked_read(store, key, binding, input_limit - total)
         total += len(content)
-        if total > LIMIT:
-            raise ValueError("input set exceeds transfer budget")
         path = root / name
         path.parent.mkdir(parents=True, exist_ok=True)
         with path.open("xb") as stream:
@@ -189,12 +202,12 @@ def cli(*args):
     return json.loads(result.stdout)
 
 
-def publish(store, prefix, folder, scope, version):
+def publish(store, prefix, folder, scope, version, output_limit):
     cli("validate", "--exchange", folder, "--scope", scope, "--version", version)
     manifest_data = (folder / "manifest.json").read_bytes()
     members = json.loads(manifest_data)["members"]
     total = sum(b["size_bytes"] for b in members.values()) + len(manifest_data)
-    if total > LIMIT:
+    if total > output_limit:
         raise ValueError("exchange exceeds transfer budget")
     pins = {}
     for name, binding in sorted(members.items()):
@@ -205,28 +218,30 @@ def publish(store, prefix, folder, scope, version):
     pins["manifest.json"] = put(store, prefix + "/exchange/manifest.json", manifest_data)
     publication = {"version_id": version, "scope": scope, "files": pins}
     encoded = json.dumps(publication, sort_keys=True, separators=(",", ":")).encode()
-    if total + len(encoded) > LIMIT:
+    if total + len(encoded) > output_limit:
         raise ValueError("publication exceeds transfer budget")
     return put(store, prefix + "/manifest.json", encoded)
 
 
-def read_version(store, prefix, binding, directory, scope):
+def read_version(store, prefix, binding, directory, scope, output_limit=DEFAULT_LIMIT):
     """Reconstruct the exchange only from a named, completed publication."""
-    publication = json.loads(checked_read(store, prefix + "/manifest.json", binding))
+    receipt = checked_read(store, prefix + "/manifest.json", binding, output_limit)
+    publication = json.loads(receipt)
     pins = publication["files"]
-    manifest_data = checked_read(store, prefix + "/exchange/manifest.json", pins["manifest.json"])
+    remaining = output_limit - len(receipt)
+    manifest_data = checked_read(store, prefix + "/exchange/manifest.json", pins["manifest.json"], remaining)
     manifest = json.loads(manifest_data)
     if (scope != publication["scope"] or scope != manifest["scope"]
             or publication["version_id"] != manifest["version_id"]
             or set(pins) != set(manifest["members"]) | {"manifest.json"}):
         raise ValueError("publication does not bind the requested exchange")
     directory.mkdir()
-    total = len(manifest_data)
+    remaining -= len(manifest_data)
     for name, member in manifest["members"].items():
         dest = directory / portable(name)
-        data = checked_read(store, f"{prefix}/exchange/{name}", pins[name])
-        total += len(data)
-        if total > LIMIT or digest(data) != member["sha256"] or len(data) != member["size_bytes"]:
+        data = checked_read(store, f"{prefix}/exchange/{name}", pins[name], remaining)
+        remaining -= len(data)
+        if digest(data) != member["sha256"] or len(data) != member["size_bytes"]:
             raise ValueError("published member binding or budget mismatch")
         dest.parent.mkdir(parents=True, exist_ok=True)
         with dest.open("xb") as output:
@@ -251,17 +266,17 @@ def validate_v2(folder, context, engine_sha256, manifest_sha256):
                "--engine-sha256", engine_sha256, "--manifest-sha256", manifest_sha256)
 
 
-def publish_v2(store, prefix, folder, context, engine_sha256, product):
+def publish_v2(store, prefix, folder, context, engine_sha256, product, output_limit):
     from lib.ecofill_v2.profiles import read_json
 
     manifest_path = folder / "manifest.json"
-    if manifest_path.stat().st_size > LIMIT:
+    if manifest_path.stat().st_size > output_limit:
         raise ValueError("exchange exceeds transfer budget")
     data = manifest_path.read_bytes()
     manifest = read_json(data)
     members = v2_members(manifest)
     total = sum(member["bytes"] for member in members.values()) + len(data)
-    if total > LIMIT:
+    if total > output_limit:
         raise ValueError("exchange exceeds transfer budget")
     if validate_v2(folder, context, engine_sha256, product["manifest_sha256"]) != product:
         raise ValueError("v2 writer and validator disagree")
@@ -274,36 +289,36 @@ def publish_v2(store, prefix, folder, context, engine_sha256, product):
     pins["manifest.json"] = put(store, f"{prefix}/exchange/manifest.json", data)
     encoded = json.dumps({"schema": V2_PUBLICATION, "product_id": product["product_id"], "files": pins},
                          sort_keys=True, separators=(",", ":")).encode()
-    if total + len(encoded) > LIMIT:
+    if total + len(encoded) > output_limit:
         raise ValueError("publication exceeds transfer budget")
     return put(store, f"{prefix}/manifest.json", encoded), total + len(encoded)
 
 
-def read_v2(store, prefix, binding, folder, context, engine_sha256):
+def read_v2(store, prefix, binding, folder, context, engine_sha256, output_limit=DEFAULT_LIMIT):
     """Read a v2 receipt and its closed exchange, using only named generations."""
     from lib.ecofill_v2.profiles import read_json
 
     prefix = portable(prefix)
-    receipt = checked_read(store, f"{prefix}/manifest.json", binding)
+    receipt = checked_read(store, f"{prefix}/manifest.json", binding, output_limit)
     publication = read_json(receipt)
     if publication["schema"] != V2_PUBLICATION:
         raise ValueError("expected a v2 completion receipt")
     pins = publication["files"]
     manifest_pin = pins["manifest.json"]
-    data = checked_read(store, f"{prefix}/exchange/manifest.json", manifest_pin)
+    data = checked_read(store, f"{prefix}/exchange/manifest.json", manifest_pin, output_limit - len(receipt))
     manifest = read_json(data)
     members = v2_members(manifest)
     if set(pins) != set(members) | {"manifest.json"} or publication["product_id"] != manifest["product_id"]:
         raise ValueError("receipt does not bind the requested exchange")
     total = len(receipt) + len(data) + sum(member["bytes"] for member in members.values())
-    if total > LIMIT:
+    if total > output_limit:
         raise ValueError("publication exceeds transfer budget")
     folder.mkdir()
     for name, member in members.items():
         pin = pins[name]
         if pin["sha256"] != "sha256:" + member["sha256"]:
             raise ValueError("published member binding mismatch")
-        content = checked_read(store, f"{prefix}/exchange/{name}", pin)
+        content = checked_read(store, f"{prefix}/exchange/{name}", pin, member["bytes"])
         if len(content) != member["bytes"]:
             raise ValueError("published member byte count mismatch")
         path = folder / name
@@ -341,25 +356,27 @@ def acquire_pilot(config_path, scope):
     return derived
 
 
-def execute(store, inputs, input_pin, output, scope, mode="staged", *, context_sha256=None, engine_sha256=None):
+def execute(store, inputs, input_pin, output, scope, mode="staged", *, context_sha256=None, engine_sha256=None,
+            input_limit=DEFAULT_LIMIT, output_limit=DEFAULT_LIMIT):
     if mode not in ("staged", "pilot", "staged-v2"):
         raise ValueError("unknown job mode")
     inputs, output = portable(inputs), portable(output)
     if inputs == output or inputs.startswith(output + "/") or output.startswith(inputs + "/"):
         raise ValueError("input and version prefixes must be disjoint")
-    manifest_data = checked_read(store, inputs + "/manifest.json", input_pin)
+    manifest_data = checked_read(store, inputs + "/manifest.json", input_pin, input_limit)
     with tempfile.TemporaryDirectory() as scratch:
         root = Path(scratch)
         if mode == "staged-v2":
-            return execute_v2(store, inputs, output, manifest_data, root, context_sha256, engine_sha256)
+            return execute_v2(store, inputs, output, manifest_data, root, context_sha256, engine_sha256,
+                              input_limit, output_limit)
         manifest = json.loads(manifest_data)
-        config = stage(store, inputs, manifest, root / "inputs")
+        config = stage(store, inputs, manifest, root / "inputs", input_limit - len(manifest_data))
         if mode == "pilot":
             config = acquire_pilot(config, scope)
         folder = root / "exchange"
         result = cli("run", "--config", config, "--output", folder)
-        binding = publish(store, output, folder, scope, result["version_id"])
-        verified = read_version(store, output, binding, root / "readback", scope)
+        binding = publish(store, output, folder, scope, result["version_id"], output_limit)
+        verified = read_version(store, output, binding, root / "readback", scope, output_limit)
         manifest = json.loads((folder / "manifest.json").read_bytes())
         coverage = manifest["coverage"].values()
         return {**verified, "manifest": binding,
@@ -368,33 +385,36 @@ def execute(store, inputs, input_pin, output, scope, mode="staged", *, context_s
                 "member_bytes": sum(b["size_bytes"] for b in manifest["members"].values())}
 
 
-def execute_v2(store, inputs, output, data, root, context_sha256, engine_sha256):
+def execute_v2(store, inputs, output, data, root, context_sha256, engine_sha256, input_limit, output_limit):
     from lib.ecofill_v2.profiles import digest as raw_digest, read_json
 
     raw_digest(engine_sha256, "expected engine SHA-256")
     staged = root / "inputs"
-    request_sha, extra, input_bytes = stage_v2(store, inputs, output, data, staged, context_sha256)
+    request_sha, extra, input_bytes = stage_v2(store, inputs, output, data, staged, context_sha256, input_limit)
     context = staged / "context.json"
     caller = read_json(context.read_bytes())
     folder = root / "exchange"
     product = cli("run-v2", "--config", staged / "request.json", "--inputs", staged / "inputs.json",
                   "--request-sha256", request_sha, "--context-id", caller["id"], "--kind", caller["kind"],
                   "--recipe-sha256", caller["recipe_sha256"], "--output", folder, *extra)
-    receipt, output_bytes = publish_v2(store, output, folder, context, engine_sha256, product)
-    verified = read_v2(store, output, receipt, root / "readback", context, engine_sha256)
+    receipt, output_bytes = publish_v2(store, output, folder, context, engine_sha256, product, output_limit)
+    verified = read_v2(store, output, receipt, root / "readback", context, engine_sha256, output_limit)
     return {**verified, "receipt": receipt, "input_bytes": input_bytes, "output_bytes": output_bytes}
 
 
 def main():
     started = time.monotonic()
     try:
+        input_limit = configured_limit("INPUT_LIMIT_MIB")
+        output_limit = configured_limit("OUTPUT_LIMIT_MIB")
         mode = os.getenv("JOB_MODE", "staged")
         pins = ({"context_sha256": os.environ["EXPECTED_CONTEXT_SHA256"],
                  "engine_sha256": os.environ["EXPECTED_ENGINE_SHA256"]} if mode == "staged-v2" else {})
         scope = None if mode == "staged-v2" else os.environ["EXPECTED_SCOPE"]
         result = execute(Bucket(os.environ["BUCKET"]), os.environ["INPUT_PREFIX"],
                          {"generation": os.environ["INPUT_GENERATION"], "sha256": os.environ["INPUT_SHA256"]},
-                         os.environ["OUTPUT_VERSION_PREFIX"], scope, mode, **pins)
+                         os.environ["OUTPUT_VERSION_PREFIX"], scope, mode,
+                         input_limit=input_limit, output_limit=output_limit, **pins)
     except (OSError, ValueError, TypeError, KeyError, ImportError) as error:
         # HTTP exceptions can include private object names and query parameters.
         print(json.dumps({"execution": os.getenv("CLOUD_RUN_EXECUTION"), "error": type(error).__name__}),

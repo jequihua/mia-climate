@@ -33,10 +33,12 @@ class Store:
     def current(self, key):
         return self.objects[key][0]
 
-    def read(self, key, gen):
+    def read(self, key, gen, max_bytes=transfer.DEFAULT_LIMIT):
         current, data = self.objects[key]
         if current != gen:
             raise KeyError("generation not available")
+        if len(data) > max_bytes:
+            raise transfer.TransferLimitExceeded("object exceeds transfer budget")
         return data
 
 

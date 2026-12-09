@@ -21,6 +21,10 @@ spec:
               env:
                 - name: JOB_MODE
                   value: "staged"
+                - name: INPUT_LIMIT_MIB
+                  value: "64"
+                - name: OUTPUT_LIMIT_MIB
+                  value: "64"
                 - name: BUCKET
                   value: "PRIVATE_BUCKET"
                 - name: INPUT_PREFIX
