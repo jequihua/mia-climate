@@ -56,7 +56,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 RBMN_REGION_MANIFEST = REPO_ROOT / "runs" / "dev_region" / "region_manifest.json"
 RBMN_DOWNLOAD_MANIFEST = REPO_ROOT / "runs" / "dev_region" / "download_manifest.json"
 RBMN_ACQUISITION_MANIFEST = REPO_ROOT / "runs" / "dev_region" / "acquisition_manifest.json"
-RBMN_GEOJSON = REPO_ROOT / "01_data" / "case_studies" / "rbmn.geojson"
+RBMN_GEOJSON = REPO_ROOT / "data" / "rbmn.geojson"
 
 
 # ---------------------------------------------------------------------------
@@ -221,7 +221,7 @@ def _stub_download_manifest(*requests: dict[str, Any], region_id: str = "rbmn") 
 def _stub_region_manifest_dict(*, region_id: str = "rbmn") -> dict[str, Any]:
     return {
         "region_id": region_id,
-        "geometry_path": "01_data/case_studies/rbmn.geojson",
+        "geometry_path": "data/rbmn.geojson",
         "geometry_type": "Polygon",
         "feature_count": 1,
         "source_crs": "urn:ogc:def:crs:OGC:1.3:CRS84",

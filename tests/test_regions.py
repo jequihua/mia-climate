@@ -26,7 +26,7 @@ from lib.regions import (
 
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-RBMN_GEOJSON = REPO_ROOT / "01_data" / "case_studies" / "rbmn.geojson"
+RBMN_GEOJSON = REPO_ROOT / "data" / "rbmn.geojson"
 
 EXPECTED_RBMN_BBOX_WSEN = [
     -105.70053541497737,
@@ -332,7 +332,7 @@ def test_validate_region_rejects_empty_region_id():
 def _valid_region_manifest_dict() -> dict:
     return {
         "region_id": "rbmn",
-        "geometry_path": "01_data/case_studies/rbmn.geojson",
+        "geometry_path": "data/rbmn.geojson",
         "geometry_type": "MultiPolygon",
         "feature_count": 1,
         "source_crs": "urn:ogc:def:crs:OGC:1.3:CRS84",

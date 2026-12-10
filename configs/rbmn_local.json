@@ -3,7 +3,7 @@
   "description": "Local development run for the canonical Marismas Nacionales Nayarit case-study polygon. No cloud or Copernicus credentials required.",
   "region": {
     "region_id": "rbmn",
-    "geometry_path": "01_data/case_studies/rbmn.geojson",
+    "geometry_path": "data/rbmn.geojson",
     "clip_policy": "polygon"
   },
   "run": {

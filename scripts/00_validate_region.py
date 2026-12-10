@@ -4,14 +4,14 @@ Run from the repository root, for example:
 
     python scripts/00_validate_region.py \\
         --region-id rbmn \\
-        --geometry 01_data/case_studies/rbmn.geojson \\
+        --geometry data/rbmn.geojson \\
         --output runs/dev_region/region_manifest.json
 
 PowerShell-friendly equivalent (Windows):
 
     python scripts/00_validate_region.py `
         --region-id rbmn `
-        --geometry 01_data/case_studies/rbmn.geojson `
+        --geometry data/rbmn.geojson `
         --output runs/dev_region/region_manifest.json
 
 This script does not download climate data and does not contact Copernicus.

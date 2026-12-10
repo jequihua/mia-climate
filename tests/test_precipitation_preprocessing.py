@@ -45,7 +45,7 @@ from lib.preprocessing import (
 
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-RBMN_GEOJSON = REPO_ROOT / "01_data" / "case_studies" / "rbmn.geojson"
+RBMN_GEOJSON = REPO_ROOT / "data" / "rbmn.geojson"
 
 
 # ---------------------------------------------------------------------------

@@ -123,7 +123,7 @@
   "mode": "dry-run",
   "output_root": "runs/dev_region",
   "passed_count": 15,
-  "pipeline_manifest_hash": "sha256:3cff84947ba39baca0e28ad805c91f11e6ce6a93a8e5d5da29d0fbc3770c57c0",
+  "pipeline_manifest_hash": "sha256:5f4b8934294cf3b3e7684442e0694ef8930235f9284c7aac4ed602e425a15463",
   "pipeline_manifest_path": "runs/dev_region/pipeline_manifest.json",
   "region_geometry_hash": "sha256:832f37d3d07aef95203f7b03b21b6f4bc8b2bcc8ee0c290f8088bc9bf82748cb",
   "region_id": "rbmn",

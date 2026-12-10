@@ -1,0 +1,41 @@
+apiVersion: run.googleapis.com/v1
+kind: Job
+metadata:
+  name: hourly-climate
+spec:
+  template:
+    spec:
+      parallelism: 1
+      taskCount: 1
+      template:
+        spec:
+          serviceAccountName: "RUNTIME_ACCOUNT@PROJECT.iam.gserviceaccount.com"
+          maxRetries: 0
+          timeoutSeconds: 1800
+          containers:
+            - image: "REGION-docker.pkg.dev/PROJECT/REPOSITORY/hourly-job@sha256:IMAGE_DIGEST"
+              resources:
+                limits:
+                  cpu: "1"
+                  memory: 2Gi
+              env:
+                - name: JOB_MODE
+                  value: "staged-v2"
+                - name: INPUT_LIMIT_MIB
+                  value: "64"
+                - name: OUTPUT_LIMIT_MIB
+                  value: "64"
+                - name: BUCKET
+                  value: "PRIVATE_BUCKET"
+                - name: INPUT_PREFIX
+                  value: "inputs/INPUT_SET"
+                - name: INPUT_GENERATION
+                  value: "INPUT_MANIFEST_GENERATION"
+                - name: INPUT_SHA256
+                  value: "sha256:INPUT_MANIFEST_DIGEST"
+                - name: EXPECTED_CONTEXT_SHA256
+                  value: "sha256:CONTEXT_DIGEST"
+                - name: EXPECTED_ENGINE_SHA256
+                  value: "ENGINE_DIGEST"
+                - name: OUTPUT_VERSION_PREFIX
+                  value: "versions/OUTPUT_VERSION"

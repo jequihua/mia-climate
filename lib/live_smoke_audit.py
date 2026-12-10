@@ -233,7 +233,7 @@ def _check_m010_plan(plan_path: Path) -> tuple[CheckRecord, CheckRecord, dict[st
 
 
 def _check_m010_safety_review(review_path: Path) -> CheckRecord:
-    if not review_path.exists():
+    if not review_path.is_file():
         return CheckRecord(
             CHECK_M010_SAFETY_REVIEW_PRESENT, CHECK_STATUS_FAILED,
             f"M010 safety-corrections review missing: {review_path}",
@@ -315,7 +315,7 @@ def _hash_prerequisites(
         ("m010_live_smoke_plan", m010_plan_path),
         ("m010_safety_corrections_review", m010_safety_review_path),
     ):
-        if not p.exists():
+        if not p.is_file():
             continue
         out.append({
             "name": name,

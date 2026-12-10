@@ -6,5 +6,10 @@ __pycache__/
 build/
 dist/
 /local_state/
+/docker/wheels/
+/runs/live_smoke*/
+/runs/**/raw/
+/runs/**/intermediate/
+/runs/**/derived/
 /.env
 /.env.*

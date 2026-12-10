@@ -52,7 +52,7 @@ EXPECTED_RBMN_GEOMETRY_HASH = (
 def _stub_region_manifest(**overrides) -> dict:
     base = {
         "region_id": "rbmn",
-        "geometry_path": "01_data/case_studies/rbmn.geojson",
+        "geometry_path": "data/rbmn.geojson",
         "geometry_type": "MultiPolygon",
         "feature_count": 1,
         "source_crs": "urn:ogc:def:crs:OGC:1.3:CRS84",

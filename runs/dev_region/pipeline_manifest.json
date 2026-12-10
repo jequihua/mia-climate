@@ -1,5 +1,5 @@
 {
-  "config_hash": "sha256:a921a8a0bc05ba8023b687d2af19231f2da9faa0afdbe4115db02204af87de88",
+  "config_hash": "sha256:6eba53bce62ba8559621c8cfb017e1fd54698e99628120ac172dfc3dd60c80b9",
   "config_path": "configs/rbmn_local.json",
   "created_by": "scripts/05_run_pipeline.py",
   "execution_status": "completed_dry_run",
@@ -17,12 +17,12 @@
         "--region-id",
         "rbmn",
         "--geometry",
-        "01_data/case_studies/rbmn.geojson",
+        "data/rbmn.geojson",
         "--output",
         "runs/dev_region/region_manifest.json"
       ],
       "exit_code": 0,
-      "output_hash": "sha256:caae2f0b7b3520067ad404ed21befa2d3660ce6f0f7e1a2fd1572354330a7fe1",
+      "output_hash": "sha256:5443362267ad899a837a8f991d8f3fe4c1eb278ccc1bec669000f2ba5c012e10",
       "output_path": "runs/dev_region/region_manifest.json",
       "script": "00_validate_region.py",
       "status": "succeeded",
@@ -60,7 +60,7 @@
         "3"
       ],
       "exit_code": 0,
-      "output_hash": "sha256:43bb21dffcc5f376862c925596b59ae4e32663650389838931b07283c51078c2",
+      "output_hash": "sha256:9072eb6971b33a71fd3b63625b5c76452f59862ffd01e444eb9c4253d7a95435",
       "output_path": "runs/dev_region/acquisition_manifest.json",
       "script": "02_download_era5_land.py",
       "status": "succeeded",
@@ -82,7 +82,7 @@
         "era5_hourly_pr__2000_H2"
       ],
       "exit_code": 0,
-      "output_hash": "sha256:ce78d96e20460cfe817618bdae48d4da43849046a130f117032b80ade22e5e93",
+      "output_hash": "sha256:9a36673356a473b03298ac244bdfa8b4f77ba502aa0ac1c4a1751ff3ae4e97eb",
       "output_path": "runs/dev_region/acquisition_manifest_precipitation_dry_run.json",
       "script": "02_download_era5_land.py",
       "status": "succeeded",
@@ -104,7 +104,7 @@
         "dry-run"
       ],
       "exit_code": 0,
-      "output_hash": "sha256:fd9a92c7bc91d2ae0790886b95d34a39e5c410621c70ec06c70d168f001810c7",
+      "output_hash": "sha256:aee2dfd0c7f64cb701f0b387efc64875a67ad304e70d987fa9ae29ae847b9c7c",
       "output_path": "runs/dev_region/preprocessing_manifest.json",
       "script": "03_preprocess_daily.py",
       "status": "succeeded",
@@ -128,7 +128,7 @@
         "legacy_utc_minus_7"
       ],
       "exit_code": 0,
-      "output_hash": "sha256:cf2f740389f2d80ace39703dbb095a0b1c01eae46c1a855229251e91947e62e9",
+      "output_hash": "sha256:aaae3862cecacb4e6f65b6bc4e7e78bcadd4605501643a2aba11b4cf6912c582",
       "output_path": "runs/dev_region/preprocessing_manifest_precipitation.json",
       "script": "03_preprocess_daily.py",
       "status": "succeeded",
@@ -146,7 +146,7 @@
         "dry-run"
       ],
       "exit_code": 0,
-      "output_hash": "sha256:f2acaf70912c0404eb10d41d59b17b2ac8b505f50a11942e664b23aaba0b8862",
+      "output_hash": "sha256:e59e62c0b0c51aed214492a03e951d3a39756bcac51e12eb0177317193dfcb28",
       "output_path": "runs/dev_region/index_manifest.json",
       "script": "04_compute_indices.py",
       "status": "succeeded",
@@ -166,7 +166,7 @@
         "precipitation"
       ],
       "exit_code": 0,
-      "output_hash": "sha256:5abbbc9c420a9469dd48edd627702ec213e1345371f20d67b071f89b32f019b5",
+      "output_hash": "sha256:e863504937e36f98c937dbdda8a0bb4edd58afd58e30aeb3e5daf3a5ea288c7d",
       "output_path": "runs/dev_region/index_manifest_precipitation.json",
       "script": "04_compute_indices.py",
       "status": "succeeded",

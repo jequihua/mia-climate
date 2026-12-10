@@ -60,10 +60,7 @@ from lib.live_smoke import (
 REPO_ROOT = Path(__file__).resolve().parent.parent
 CANONICAL_CONFIG = REPO_ROOT / "configs" / "rbmn_local.json"
 CANONICAL_M010_PLAN = REPO_ROOT / "runs" / "dev_region" / "live_smoke_plan.json"
-CANONICAL_M010_SAFETY_REVIEW = (
-    REPO_ROOT / "05_governance" / "reviews"
-    / "review_m010_live_smoke_safety_corrections.md"
-)
+CANONICAL_M010_SAFETY_REVIEW = REPO_ROOT / "docs/live-smoke-safety.md"
 CANONICAL_AUDIT_PLAN = (
     REPO_ROOT / "runs" / "dev_region" / "live_smoke_audit_plan.json"
 )
@@ -236,10 +233,14 @@ def test_preflight_m010_plan_not_ready_blocks(tmp_path: Path):
     assert plan["execution_status"] == PREFLIGHT_EXECUTION_STATUS_BLOCKED
 
 
-def test_preflight_missing_safety_review_blocks(tmp_path: Path):
+@pytest.mark.parametrize("as_directory", [False, True])
+def test_preflight_requires_safety_record_file(tmp_path: Path, as_directory):
+    review = tmp_path / "safety.md"
+    if as_directory:
+        review.mkdir()
     plan = run_preflight(
         m010_plan_path=CANONICAL_M010_PLAN,
-        m010_safety_review_path=tmp_path / "missing_review.md",
+        m010_safety_review_path=review,
         expected_output_root=tmp_path / "live_smoke_tmax_2000",
     )
     by_id = {c["check_id"]: c for c in plan["preflight_checks"]}

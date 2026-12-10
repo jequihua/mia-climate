@@ -63,9 +63,7 @@ from lib.live_smoke_audit import (
 
 
 DEFAULT_M010_PLAN_REL = "runs/dev_region/live_smoke_plan.json"
-DEFAULT_M010_SAFETY_REVIEW_REL = (
-    "05_governance/reviews/review_m010_live_smoke_safety_corrections.md"
-)
+DEFAULT_SAFETY_REVIEW_REL = "docs/live-smoke-safety.md"
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -123,12 +121,12 @@ def _build_parser() -> argparse.ArgumentParser:
         help=f"Path to the M010 preflight plan. Default: {DEFAULT_M010_PLAN_REL}.",
     )
     parser.add_argument(
-        "--m010-safety-review",
+        "--safety-review", "--m010-safety-review", dest="m010_safety_review",
         type=Path,
-        default=Path(DEFAULT_M010_SAFETY_REVIEW_REL),
+        default=Path(DEFAULT_SAFETY_REVIEW_REL),
         help=(
             f"Path to the M010 safety-corrections review. "
-            f"Default: {DEFAULT_M010_SAFETY_REVIEW_REL}."
+            f"Default: {DEFAULT_SAFETY_REVIEW_REL}."
         ),
     )
     parser.add_argument(

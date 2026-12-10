@@ -59,7 +59,7 @@ def _stub_config(tmp_path: Path) -> dict[str, Any]:
     return {
         "region": {
             "region_id": "rbmn",
-            "geometry_path": "01_data/case_studies/rbmn.geojson",
+            "geometry_path": "data/rbmn.geojson",
             "clip_policy": "polygon",
         },
         "run": {

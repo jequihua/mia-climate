@@ -15,7 +15,7 @@
   "created_by": "scripts/00_validate_region.py",
   "feature_count": 1,
   "geometry_hash": "sha256:832f37d3d07aef95203f7b03b21b6f4bc8b2bcc8ee0c290f8088bc9bf82748cb",
-  "geometry_path": "01_data/case_studies/rbmn.geojson",
+  "geometry_path": "data/rbmn.geojson",
   "geometry_type": "MultiPolygon",
   "normalized_crs": "EPSG:4326",
   "region_id": "rbmn",

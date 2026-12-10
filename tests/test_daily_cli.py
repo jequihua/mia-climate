@@ -19,7 +19,7 @@ def _file_hash(path):
 
 def test_daily_dry_run_and_validator(tmp_path):
     config_path = Path("configs/rbmn_local.json")
-    geometry = Path("01_data/case_studies/rbmn.geojson")
+    geometry = Path("data/rbmn.geojson")
     for path in (config_path, geometry):
         (tmp_path / path).parent.mkdir(parents=True)
         shutil.copyfile(ROOT / path, tmp_path / path)

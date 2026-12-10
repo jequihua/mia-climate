@@ -33,7 +33,7 @@ addopts = "-ra"
 
 # The repo is a script pipeline, not a published package, so setuptools
 # auto-discovery would try to package every top-level directory
-# (00_brief/, 01_data/, ...). Tell it there is no Python package or
+# alongside the scripts. Tell it there is no Python package or
 # module to install here; `pip install -e .[<extras>]` then only resolves
 # the optional dependency groups defined above.
 [tool.setuptools]
